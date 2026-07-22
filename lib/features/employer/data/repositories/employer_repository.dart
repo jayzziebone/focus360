@@ -1,11 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shiftsync/core/constants/app_constants.dart';
+import 'package:shiftsync/features/notifications/data/repositories/notification_repository.dart';
 import 'package:intl/intl.dart';
 import '../../../employee/data/models/shift_model.dart';
 import '../../../employee/data/models/attendance_record_model.dart';
 
 class EmployerRepository {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final NotificationRepository _notificationRepository = NotificationRepository();
 
   // Stream of all shifts assigned to this employer
   Stream<List<ShiftModel>> getEmployerShifts(String employerId) {
@@ -127,18 +129,12 @@ class EmployerRepository {
     required String body,
     required String type,
   }) async {
-    try {
-      await _firestore.collection('notifications').add({
-        'userId': userId,
-        'title': title,
-        'body': body,
-        'type': type,
-        'isRead': false,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      print('Error sending employer notification: $e');
-    }
+    await _notificationRepository.sendNotification(
+      userId: userId,
+      title: title,
+      body: body,
+      type: type,
+    );
   }
 
   // Look up user UID from employeeId

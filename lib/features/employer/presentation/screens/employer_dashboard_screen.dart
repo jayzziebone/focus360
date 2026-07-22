@@ -7,6 +7,7 @@ import 'package:shiftsync/features/notifications/presentation/widgets/notificati
 import 'package:shiftsync/features/employer/presentation/providers/employer_provider.dart';
 import 'package:shiftsync/features/employee/data/models/attendance_record_model.dart';
 import 'package:shiftsync/features/auth/data/models/user_model.dart';
+import 'package:shiftsync/features/notifications/data/repositories/notification_repository.dart';
 import 'package:shiftsync/features/employer/presentation/screens/employer_schedules_archive_screen.dart';
 
 class EmployerDashboardScreen extends ConsumerStatefulWidget {
@@ -18,6 +19,17 @@ class EmployerDashboardScreen extends ConsumerStatefulWidget {
 
 class _EmployerDashboardScreenState extends ConsumerState<EmployerDashboardScreen> {
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      final uid = ref.read(authProvider).userModel?.uid;
+      if (uid != null) {
+        ref.read(notificationRepositoryProvider).updateFcmToken(uid);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

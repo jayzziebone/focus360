@@ -14,6 +14,7 @@ import 'package:shiftsync/features/admin/presentation/screens/onboard_employer_s
 import 'package:shiftsync/features/admin/presentation/screens/edit_employer_screen.dart';
 import 'package:shiftsync/features/admin/presentation/screens/onboard_employee_screen.dart';
 import 'package:shiftsync/features/admin/presentation/screens/admin_schedules_archive_screen.dart';
+import 'package:shiftsync/features/notifications/data/repositories/notification_repository.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -26,6 +27,17 @@ class AdminDashboardScreen extends ConsumerStatefulWidget {
 
 class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      final uid = ref.read(authProvider).userModel?.uid;
+      if (uid != null) {
+        ref.read(notificationRepositoryProvider).updateFcmToken(uid);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

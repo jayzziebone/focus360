@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:shiftsync/core/constants/app_constants.dart';
 import 'package:shiftsync/features/auth/data/models/user_model.dart';
+import 'package:shiftsync/features/notifications/data/repositories/notification_repository.dart';
 import 'package:intl/intl.dart';
 import '../models/location_model.dart';
 import '../../../employee/data/models/shift_model.dart';
@@ -10,6 +11,7 @@ import '../../../employee/data/models/attendance_record_model.dart';
 
 class AdminRepository {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final NotificationRepository _notificationRepository = NotificationRepository();
 
   // Stream of employers
   Stream<List<UserModel>> getEmployers() {
@@ -306,18 +308,12 @@ class AdminRepository {
     required String body,
     required String type,
   }) async {
-    try {
-      await _firestore.collection('notifications').add({
-        'userId': userId,
-        'title': title,
-        'body': body,
-        'type': type,
-        'isRead': false,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      print('Error sending admin notification: $e');
-    }
+    await _notificationRepository.sendNotification(
+      userId: userId,
+      title: title,
+      body: body,
+      type: type,
+    );
   }
 
   // Look up user UID from employeeId

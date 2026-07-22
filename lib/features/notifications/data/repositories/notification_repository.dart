@@ -50,18 +50,24 @@ class NotificationRepository {
           final List<String> fcmTokens = rawTokens.map((t) => t.toString()).toList();
           
           if (fcmTokens.isNotEmpty) {
-            await _sendFcmPush(fcmTokens, title, body);
+            print('=== [FCM] Found ${fcmTokens.length} token(s) for recipient user $userId. Dispatching push... ===');
+            await _sendFcmPush(userId, fcmTokens, title, body);
+          } else {
+            print('=== [FCM] Recipient user $userId has empty "fcmTokens" array in Firestore. FCM push skipped. ===');
           }
+        } else {
+          print('=== [FCM] Recipient user $userId document lacks "fcmTokens" field in Firestore. FCM push skipped. ===');
         }
+      } else {
+        print('=== [FCM] Recipient user $userId document does not exist in Firestore. FCM push skipped. ===');
       }
     } catch (e) {
-      // Fail silently to keep primary database transactions safe and unblocked
-      print('Error writing/sending notification: $e');
+      print('=== [FCM] Error writing/sending notification: $e ===');
     }
   }
 
-  // Helper method to send an FCM HTTP v1 push message directly to device tokens
-  Future<void> _sendFcmPush(List<String> tokens, String title, String body) async {
+  // Helper method to send an FCM HTTP v1 push message directly to device tokens and clean up stale ones
+  Future<void> _sendFcmPush(String userId, List<String> tokens, String title, String body) async {
     if (AppConstants.fcmClientEmail.isEmpty || 
         AppConstants.fcmClientEmail == 'YOUR_CLIENT_EMAIL' ||
         AppConstants.fcmPrivateKey.isEmpty || 
@@ -77,6 +83,7 @@ class NotificationRepository {
         "client_email": AppConstants.fcmClientEmail,
         "project_id": AppConstants.fcmProjectId,
         "type": "service_account",
+        "client_id": "shiftsync-fcm-client-id",
       });
 
       final authClient = await clientViaServiceAccount(
@@ -116,6 +123,10 @@ class NotificationRepository {
               'apns': {
                 'payload': {
                   'aps': {
+                    'alert': {
+                      'title': title,
+                      'body': body,
+                    },
                     'sound': 'default',
                     'badge': 1,
                   }
@@ -124,10 +135,18 @@ class NotificationRepository {
             }
           };
 
-          request.write(jsonEncode(payload));
+          request.add(utf8.encode(jsonEncode(payload)));
           final response = await request.close();
           final responseBody = await response.transform(utf8.decoder).join();
           print('=== [FCM] Direct FCM v1 Push to $token: ${response.statusCode} - $responseBody ===');
+          
+          if (response.statusCode == 404) {
+            // Token is invalid/unregistered. Clean it up from Firestore!
+            await _firestore.collection('users').doc(userId).update({
+              'fcmTokens': FieldValue.arrayRemove([token]),
+            });
+            print('=== [FCM] Cleaned up stale token from user $userId in Firestore ===');
+          }
         } catch (e) {
           print('=== [FCM] Error sending direct FCM v1 push to $token: $e ===');
         } finally {
@@ -240,16 +259,18 @@ class NotificationRepository {
 
         final token = await messaging.getToken();
         if (token != null) {
-          await _firestore.collection('users').doc(userId).update({
+          await _firestore.collection('users').doc(userId).set({
             'fcmTokens': FieldValue.arrayUnion([token]),
-          });
+          }, SetOptions(merge: true));
           print('=== [FCM] Token updated in Firestore for user $userId: $token ===');
+        } else {
+          print('=== [FCM] messaging.getToken() returned null for user $userId ===');
         }
         
         // Also subscribe to refresh stream for future updates
         _subscribeToTokenRefresh(userId);
       } else {
-        print('=== [FCM] User declined push notification permissions ===');
+        print('=== [FCM] Push notification authorization status: ${settings.authorizationStatus} ===');
       }
     } catch (e) {
       print('=== [FCM] Error updating FCM token: $e ===');
@@ -260,9 +281,9 @@ class NotificationRepository {
   void _subscribeToTokenRefresh(String userId) {
     FirebaseMessaging.instance.onTokenRefresh.listen((newToken) async {
       try {
-        await _firestore.collection('users').doc(userId).update({
+        await _firestore.collection('users').doc(userId).set({
           'fcmTokens': FieldValue.arrayUnion([newToken]),
-        });
+        }, SetOptions(merge: true));
         print('=== [FCM] Token refreshed and saved in Firestore for user $userId: $newToken ===');
       } catch (e) {
         print('=== [FCM] Error saving refreshed token: $e ===');

@@ -13,6 +13,7 @@ import 'package:shiftsync/features/admin/data/models/location_model.dart';
 import 'package:shiftsync/features/auth/data/models/user_model.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:shiftsync/features/notifications/data/repositories/notification_repository.dart';
 import 'package:shiftsync/features/employee/presentation/screens/schedules_archive_screen.dart';
 
 class EmployeeDashboardScreen extends ConsumerStatefulWidget {
@@ -31,6 +32,10 @@ class _EmployeeDashboardScreenState extends ConsumerState<EmployeeDashboardScree
     // Request fine/coarse GPS permission and perform location check on startup load
     Future.microtask(() {
       ref.read(punchProvider.notifier).checkGpsLocation();
+      final uid = ref.read(authProvider).userModel?.uid;
+      if (uid != null) {
+        ref.read(notificationRepositoryProvider).updateFcmToken(uid);
+      }
     });
   }
 
