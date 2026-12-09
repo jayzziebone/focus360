@@ -43,3 +43,11 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+/android/build/
+
+# Release signing & Cloud Functions dependencies
+/android/key.properties
+*.jks
+*.keystore
+/functions/node_modules/
+/functions/lib/

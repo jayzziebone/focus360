@@ -13,32 +13,35 @@ class AdminRepository {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final NotificationRepository _notificationRepository = NotificationRepository();
 
-  // Stream of employers
+  // Stream of employers (bounded)
   Stream<List<UserModel>> getEmployers() {
     return _firestore
         .collection(AppConstants.usersCollection)
         .where('role', isEqualTo: 'employer')
+        .limit(200)
         .snapshots()
         .map((snapshot) => snapshot.docs
             .map((doc) => UserModel.fromMap(doc.data()))
             .toList());
   }
 
-  // Stream of employees
+  // Stream of employees (bounded)
   Stream<List<UserModel>> getEmployees() {
     return _firestore
         .collection(AppConstants.usersCollection)
         .where('role', isEqualTo: 'employee')
+        .limit(200)
         .snapshots()
         .map((snapshot) => snapshot.docs
             .map((doc) => UserModel.fromMap(doc.data()))
             .toList());
   }
 
-  // Stream of locations
+  // Stream of locations (bounded)
   Stream<List<LocationModel>> getLocations() {
     return _firestore
         .collection(AppConstants.locationsCollection)
+        .limit(200)
         .snapshots()
         .map((snapshot) => snapshot.docs
             .map((doc) => LocationModel.fromMap(doc.data(), doc.id))
@@ -56,11 +59,12 @@ class AdminRepository {
     }
   }
 
-  // Stream of shifts
+  // Stream of shifts (bounded)
   Stream<List<ShiftModel>> getShifts() {
     return _firestore
         .collection(AppConstants.shiftsCollection)
         .orderBy('startTime', descending: true)
+        .limit(200)
         .snapshots()
         .map((snapshot) => snapshot.docs
             .map((doc) => ShiftModel.fromMap(doc.data(), doc.id))
@@ -85,16 +89,6 @@ class AdminRepository {
           userId: empUid,
           title: 'New Shift Assigned 📅',
           body: 'You have been scheduled for a shift at ${shift.locationName} on $dateStr from $startStr to $endStr.',
-          type: 'shift_created',
-        );
-      }
-
-      final employerUid = await _getUidByEmployerId(shift.employerId);
-      if (employerUid != null) {
-        await _sendNotification(
-          userId: employerUid,
-          title: 'New Shift Scheduled 📅',
-          body: 'A new shift has been scheduled for ${shift.employeeName} at ${shift.locationName} on $dateStr.',
           type: 'shift_created',
         );
       }
@@ -123,16 +117,6 @@ class AdminRepository {
           type: 'shift_modified',
         );
       }
-
-      final employerUid = await _getUidByEmployerId(shift.employerId);
-      if (employerUid != null) {
-        await _sendNotification(
-          userId: employerUid,
-          title: 'Shift Details Updated 🔄',
-          body: 'The scheduled shift for ${shift.employeeName} at ${shift.locationName} on $dateStr has been modified.',
-          type: 'shift_modified',
-        );
-      }
     } catch (e) {
       rethrow;
     }
@@ -156,16 +140,6 @@ class AdminRepository {
             type: 'shift_deleted',
           );
         }
-
-        final employerUid = await _getUidByEmployerId(shift.employerId);
-        if (employerUid != null) {
-          await _sendNotification(
-            userId: employerUid,
-            title: 'Shift Cancelled ❌',
-            body: 'The scheduled shift for ${shift.employeeName} at ${shift.locationName} on $dateStr has been cancelled.',
-            type: 'shift_deleted',
-          );
-        }
       }
 
       await _firestore
@@ -175,6 +149,58 @@ class AdminRepository {
     } catch (e) {
       rethrow;
     }
+  }
+
+  // Save an employer record in Firestore without creating a Firebase Auth login account
+  Future<String> saveEmployer({
+    required String fullName,
+    required String email,
+    String? employerId,
+    double? latitude,
+    double? longitude,
+  }) async {
+    final docRef = _firestore.collection(AppConstants.usersCollection).doc();
+    final resolvedEmployerId =
+        employerId ?? 'employer_${DateTime.now().millisecondsSinceEpoch}';
+    final now = DateTime.now();
+
+    final employer = UserModel(
+      uid: docRef.id,
+      email: email,
+      fullName: fullName,
+      role: UserRole.employer,
+      employerId: resolvedEmployerId,
+      createdAt: now,
+      updatedAt: now,
+      isActive: true,
+      latitude: latitude,
+      longitude: longitude,
+    );
+
+    await docRef.set(employer.toMap());
+    await syncEmployerLocation(employer);
+    return docRef.id;
+  }
+
+  // Keep `locations/{employerId}` in sync with the employer record for GPS geofencing
+  Future<void> syncEmployerLocation(UserModel employer) async {
+    final empId = employer.employerId;
+    if (empId == null || empId.isEmpty) return;
+
+    final loc = LocationModel(
+      id: empId,
+      name: employer.fullName,
+      address: employer.email,
+      latitude: employer.latitude ?? 0.0,
+      longitude: employer.longitude ?? 0.0,
+      radiusMeters: AppConstants.defaultAllowedRadiusMeters,
+      employerId: empId,
+    );
+
+    await _firestore
+        .collection(AppConstants.locationsCollection)
+        .doc(empId)
+        .set(loc.toMap(), SetOptions(merge: true));
   }
 
   // Advanced Client-Side User Onboarding without interrupting current admin session
@@ -228,21 +254,20 @@ class AdminRepository {
           .doc(newUid)
           .set(newUser.toMap());
 
-      // Write email notification record to be picked up by the Trigger Email extension
+      // Write email notification record without plaintext password; send Firebase Auth password-reset email instead
+      await tempAuth.sendPasswordResetEmail(email: email);
+
       await _firestore.collection('mail').add({
         'to': email,
         'message': {
-          'subject': 'Welcome to ${AppConstants.appName} - Your Account is Ready',
-          'text': 'Hello $fullName,\n\nYour account has been created on ${AppConstants.appName} by the administrator.\n\nTemporary Password: $password\n\nPlease log in and change your password in your profile tab immediately.\n\nBest regards,\n${AppConstants.appName} Team',
+          'subject': 'Welcome to ${AppConstants.appName} - Set Up Your Password',
+          'text': 'Hello $fullName,\n\nYour account has been created on ${AppConstants.appName} by the administrator.\n\nWe have sent a separate password setup link to this email address. Please use it to set your password before logging in.\n\nBest regards,\n${AppConstants.appName} Team',
           'html': '<p>Hello <strong>$fullName</strong>,</p>'
                   '<p>Your account has been created on <strong>${AppConstants.appName}</strong> by the administrator.</p>'
-                  '<p><strong>Temporary Password:</strong> <code>$password</code></p>'
-                  '<p>Please log in and change your password in your profile tab immediately.</p>'
+                  '<p>We have sent a separate password setup link to this email address. Please use it to set your password before logging in.</p>'
                   '<p>Best regards,<br/><strong>${AppConstants.appName} Team</strong></p>',
         },
       });
-
-      print('[EMAIL SIMULATOR] Sent welcome email to $email with temporary password: $password');
 
       return newUid;
     } catch (e) {
@@ -286,19 +311,49 @@ class AdminRepository {
           .collection(AppConstants.usersCollection)
           .doc(user.uid)
           .update(user.toMap());
+      if (user.role == UserRole.employer) {
+        await syncEmployerLocation(user);
+      }
     } catch (e) {
       rethrow;
     }
   }
 
-  // Stream of all attendance records across the system
+  // Stream of recent attendance records across the system (bounded)
   Stream<List<AttendanceRecordModel>> getAllAttendance() {
     return _firestore
         .collection(AppConstants.attendanceCollection)
+        .orderBy('punchInTime', descending: true)
+        .limit(200)
         .snapshots()
         .map((snapshot) => snapshot.docs
             .map((doc) => AttendanceRecordModel.fromMap(doc.data(), doc.id))
             .toList());
+  }
+
+  // Approve employee attendance punch (employee notification is dispatched by Cloud Functions)
+  Future<void> approveAttendance(String recordId, String adminUid) async {
+    await _firestore
+        .collection(AppConstants.attendanceCollection)
+        .doc(recordId)
+        .update({
+      'approvedStatus': 'approved',
+      'approvedByEmployerId': adminUid,
+      'approvedTime': Timestamp.fromDate(DateTime.now()),
+    });
+  }
+
+  // Reject employee attendance punch (employee notification is dispatched by Cloud Functions)
+  Future<void> rejectAttendance(String recordId, String adminUid, String reason) async {
+    await _firestore
+        .collection(AppConstants.attendanceCollection)
+        .doc(recordId)
+        .update({
+      'approvedStatus': 'rejected',
+      'approvedByEmployerId': adminUid,
+      'approvedTime': Timestamp.fromDate(DateTime.now()),
+      'rejectionReason': reason,
+    });
   }
 
   // Helper to send a notification to a specific user UID
@@ -321,19 +376,6 @@ class AdminRepository {
     final query = await _firestore
         .collection(AppConstants.usersCollection)
         .where('employeeId', isEqualTo: employeeId)
-        .limit(1)
-        .get();
-    if (query.docs.isNotEmpty) {
-      return query.docs.first.id;
-    }
-    return null;
-  }
-
-  // Look up user UID from employerId
-  Future<String?> _getUidByEmployerId(String employerId) async {
-    final query = await _firestore
-        .collection(AppConstants.usersCollection)
-        .where('employerId', isEqualTo: employerId)
         .limit(1)
         .get();
     if (query.docs.isNotEmpty) {

@@ -103,7 +103,6 @@
 				A47768AA34F8D19CC1B8AA5E /* Pods-RunnerTests.release.xcconfig */,
 				B33AD79CE9B17596F281F84B /* Pods-RunnerTests.profile.xcconfig */,
 			);
-			name = Pods;
 			path = Pods;
 			sourceTree = "<group>";
 		};
@@ -237,7 +236,6 @@
 					};
 					97C146ED1CF9000F007C117D = {
 						CreatedOnToolsVersion = 7.3.1;
-						DevelopmentTeam = 8FPN4R7SN4;
 						LastSwiftMigration = 1100;
 						SystemCapabilities = {
 							com.apple.Push = {

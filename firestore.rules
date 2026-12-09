@@ -1,102 +1,433 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Helper functions
-    function signedIn() {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId} (Firebase Auth UID)
+    // Fields:
+    //   - uid: string (required, immutable, must equal userId)
+    //   - email: string (required, valid email, max 254 chars)
+    //   - fullName: string (required, 1..120 chars)
+    //   - role: string (required, 'employee' | 'employer' | 'admin', immutable for non-admins)
+    //   - employerId: string | null (optional, max 128 chars, immutable for non-admins)
+    //   - employeeId: string | null (optional, max 128 chars, immutable for non-admins)
+    //   - createdAt: timestamp (required, immutable)
+    //   - updatedAt: timestamp (required)
+    //   - isActive: bool (required, immutable for non-admins)
+    //   - latitude: number | null (optional, -90..90)
+    //   - longitude: number | null (optional, -180..180)
+    //   - fcmTokens: list<string> (optional, max 20 items)
+    //
+    // Collection: employers
+    // Document ID: {employerId}
+    //
+    // Collection: locations
+    // Document ID: {locationId}
+    // Fields:
+    //   - name: string (required, 1..120 chars)
+    //   - address: string (required, 1..300 chars)
+    //   - latitude: number (required, -90..90)
+    //   - longitude: number (required, -180..180)
+    //   - radiusMeters: int | number (required, > 0 && <= 50000)
+    //   - employerId: string (required, 1..128 chars)
+    //
+    // Collection: employees
+    // Document ID: {employeeId}
+    //
+    // Collection: shifts
+    // Document ID: {shiftId}
+    // Fields:
+    //   - employeeId: string (required, 1..128 chars)
+    //   - employeeName: string (required, 1..120 chars)
+    //   - employerId: string (required, 1..128 chars)
+    //   - locationId: string (required, 1..128 chars)
+    //   - locationName: string (required, 1..120 chars)
+    //   - startTime: timestamp (required)
+    //   - endTime: timestamp (required)
+    //   - status: string (required, 'scheduled' | 'in_progress' | 'completed' | 'missed')
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: attendance_records
+    // Document ID: {recordId}
+    // Fields:
+    //   - employeeId: string (required, immutable, 1..128 chars)
+    //   - employeeName: string (required, 1..120 chars)
+    //   - employerId: string (required, immutable, 1..128 chars)
+    //   - shiftId: string (required, immutable, 1..128 chars)
+    //   - punchInTime: timestamp (required, immutable)
+    //   - punchOutTime: timestamp | null (optional)
+    //   - punchInLatitude: number (required, immutable, -90..90)
+    //   - punchInLongitude: number (required, immutable, -180..180)
+    //   - punchOutLatitude: number | null (optional, -90..90)
+    //   - punchOutLongitude: number | null (optional, -180..180)
+    //   - punchInVerified: bool (required, immutable, must be false on client create)
+    //   - punchOutVerified: bool | null (optional)
+    //   - approvedStatus: string (required, 'pending' | 'approved' | 'rejected')
+    //   - approvedByEmployerId: string | null (optional, max 128 chars)
+    //   - approvedTime: timestamp | null (optional)
+    //   - rejectionReason: string | null (optional, max 500 chars)
+    //
+    // Collection: notifications
+    // Document ID: {notificationId}
+    // Fields:
+    //   - userId: string (required, immutable, 1..128 chars)
+    //   - title: string (required, 1..200 chars)
+    //   - body: string (required, 1..1000 chars)
+    //   - type: string (required, 1..64 chars)
+    //   - isRead: bool (required)
+    //   - createdAt: timestamp (required, immutable)
+    //
+    // Collection: mail
+    // Document ID: {mailId}
+    // Fields:
+    //   - to: string (required, valid email, max 254 chars)
+    //   - message: map { subject: string, text: string, html: string } (required)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
       return request.auth != null;
     }
-    
+
+    function signedIn() {
+      return isAuthenticated();
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function userExists() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
     function getUserData() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
-    
+
     function hasRole(role) {
-      return signedIn() && getUserData().role == role;
+      return userExists() && getUserData().role == role;
     }
 
-    // --- Users Collection ---
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalNullableString(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidLat(val) {
+      return val is number && val >= -90 && val <= 90;
+    }
+
+    function isValidLng(val) {
+      return val is number && val >= -180 && val <= 180;
+    }
+
+    function isOptionalNullableLat(data, field) {
+      return !(field in data) || data[field] == null || isValidLat(data[field]);
+    }
+
+    function isOptionalNullableLng(data, field) {
+      return !(field in data) || data[field] == null || isValidLng(data[field]);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data, userId) {
+      return hasRequiredFields(['uid', 'email', 'fullName', 'role', 'createdAt', 'updatedAt', 'isActive']) &&
+        hasOnlyAllowedFields([
+          'uid', 'email', 'fullName', 'role', 'employerId', 'employeeId',
+          'createdAt', 'updatedAt', 'isActive', 'latitude', 'longitude', 'fcmTokens'
+        ]) &&
+        data.uid is string && data.uid == userId &&
+        isValidEmail(data.email) &&
+        isValidString(data.fullName, 1, 120) &&
+        data.role in ['employee', 'employer', 'admin'] &&
+        isOptionalNullableString(data, 'employerId', 128) &&
+        isOptionalNullableString(data, 'employeeId', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.isActive is bool &&
+        isOptionalNullableLat(data, 'latitude') &&
+        isOptionalNullableLng(data, 'longitude') &&
+        (!('fcmTokens' in data) || (data.fcmTokens is list && data.fcmTokens.size() <= 20));
+    }
+
+    function isValidLocation(data) {
+      return hasRequiredFields(['name', 'address', 'latitude', 'longitude', 'radiusMeters', 'employerId']) &&
+        hasOnlyAllowedFields(['name', 'address', 'latitude', 'longitude', 'radiusMeters', 'employerId']) &&
+        isValidString(data.name, 1, 120) &&
+        isValidString(data.address, 1, 300) &&
+        isValidLat(data.latitude) &&
+        isValidLng(data.longitude) &&
+        data.radiusMeters is number && data.radiusMeters > 0 && data.radiusMeters <= 50000 &&
+        isValidString(data.employerId, 1, 128);
+    }
+
+    function isValidShift(data) {
+      return hasRequiredFields([
+          'employeeId', 'employeeName', 'employerId', 'locationId',
+          'locationName', 'startTime', 'endTime', 'status', 'createdAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'employeeId', 'employeeName', 'employerId', 'locationId',
+          'locationName', 'startTime', 'endTime', 'status', 'createdAt'
+        ]) &&
+        isValidString(data.employeeId, 1, 128) &&
+        isValidString(data.employeeName, 1, 120) &&
+        isValidString(data.employerId, 1, 128) &&
+        isValidString(data.locationId, 1, 128) &&
+        isValidString(data.locationName, 1, 120) &&
+        data.startTime is timestamp &&
+        data.endTime is timestamp &&
+        data.status in ['scheduled', 'in_progress', 'completed', 'missed'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAttendanceRecord(data) {
+      return hasRequiredFields([
+          'employeeId', 'employeeName', 'employerId', 'shiftId',
+          'punchInTime', 'punchInLatitude', 'punchInLongitude',
+          'punchInVerified', 'approvedStatus'
+        ]) &&
+        hasOnlyAllowedFields([
+          'employeeId', 'employeeName', 'employerId', 'shiftId',
+          'punchInTime', 'punchOutTime', 'punchInLatitude', 'punchInLongitude',
+          'punchOutLatitude', 'punchOutLongitude', 'punchInVerified', 'punchOutVerified',
+          'approvedStatus', 'approvedByEmployerId', 'approvedTime', 'rejectionReason'
+        ]) &&
+        isValidString(data.employeeId, 1, 128) &&
+        isValidString(data.employeeName, 1, 120) &&
+        isValidString(data.employerId, 1, 128) &&
+        isValidString(data.shiftId, 1, 128) &&
+        data.punchInTime is timestamp &&
+        (!('punchOutTime' in data) || data.punchOutTime == null || data.punchOutTime is timestamp) &&
+        isValidLat(data.punchInLatitude) &&
+        isValidLng(data.punchInLongitude) &&
+        isOptionalNullableLat(data, 'punchOutLatitude') &&
+        isOptionalNullableLng(data, 'punchOutLongitude') &&
+        data.punchInVerified is bool &&
+        (!('punchOutVerified' in data) || data.punchOutVerified == null || data.punchOutVerified is bool) &&
+        data.approvedStatus in ['pending', 'approved', 'rejected'] &&
+        isOptionalNullableString(data, 'approvedByEmployerId', 128) &&
+        (!('approvedTime' in data) || data.approvedTime == null || data.approvedTime is timestamp) &&
+        isOptionalNullableString(data, 'rejectionReason', 500);
+    }
+
+    function isValidNotification(data) {
+      return hasRequiredFields(['userId', 'title', 'body', 'type', 'isRead', 'createdAt']) &&
+        hasOnlyAllowedFields(['userId', 'title', 'body', 'type', 'isRead', 'createdAt']) &&
+        isValidString(data.userId, 1, 128) &&
+        isValidString(data.title, 1, 200) &&
+        isValidString(data.body, 1, 1000) &&
+        isValidString(data.type, 1, 64) &&
+        data.isRead is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMail(data) {
+      return hasRequiredFields(['to', 'message']) &&
+        hasOnlyAllowedFields(['to', 'message']) &&
+        isValidEmail(data.to) &&
+        data.message is map &&
+        data.message.keys().hasAll(['subject', 'text', 'html']) &&
+        data.message.keys().hasOnly(['subject', 'text', 'html']) &&
+        isValidString(data.message.subject, 1, 200) &&
+        isValidString(data.message.text, 1, 5000) &&
+        isValidString(data.message.html, 1, 10000);
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Users Collection
+    // ===============================================================
+
     match /users/{userId} {
       allow read: if signedIn() && (
-        request.auth.uid == userId || 
-        getUserData().role == 'admin' ||
-        getUserData().role == 'employer' ||
-        (getUserData().role == 'employee' && resource.data.role == 'employer')
+        isOwner(userId) ||
+        hasRole('admin') ||
+        (hasRole('employee') && resource.data.role == 'employer' && resource.data.employerId != null && resource.data.employerId == getUserData().employerId)
       );
-      allow create: if signedIn() && request.auth.uid == userId && 
-        (request.resource.data.role == 'employee' || request.resource.data.role == 'employer');
-      allow update: if signedIn() && (
-        getUserData().role == 'admin' || 
-        (
-          request.auth.uid == userId && 
-          request.resource.data.role == resource.data.role && 
-          request.resource.data.employerId == resource.data.employerId && 
-          request.resource.data.employeeId == resource.data.employeeId
-        )
-      );
+
+      allow create: if signedIn() &&
+        isValidUser(request.resource.data, userId) && (
+          hasRole('admin') ||
+          (
+            isOwner(userId) &&
+            request.resource.data.role == 'employee' &&
+            request.resource.data.isActive == true
+          )
+        );
+
+      allow update: if signedIn() &&
+        isValidUser(request.resource.data, userId) && (
+          hasRole('admin') ||
+          (
+            isOwner(userId) &&
+            areImmutableFieldsUnchanged(['uid', 'role', 'employerId', 'employeeId', 'isActive', 'createdAt'])
+          )
+        );
+
+      allow delete: if hasRole('admin');
     }
 
-    // --- Employers Collection ---
+    // ===============================================================
+    // Employers Collection
+    // ===============================================================
+
     match /employers/{employerId} {
       allow read: if signedIn() && (
-        getUserData().employerId == employerId || 
-        getUserData().role == 'admin'
+        (hasRole('employee') && getUserData().employerId != null && getUserData().employerId == employerId) ||
+        hasRole('admin')
       );
       allow write: if hasRole('admin');
     }
 
-    // --- Locations Collection ---
+    // ===============================================================
+    // Locations Collection
+    // ===============================================================
+
     match /locations/{locationId} {
-      allow read: if signedIn();
-      allow write: if hasRole('admin');
+      allow read: if signedIn() && (hasRole('admin') || hasRole('employee'));
+      allow create, update: if hasRole('admin') && isValidLocation(request.resource.data);
+      allow delete: if hasRole('admin');
     }
 
-    // --- Employees Collection ---
+    // ===============================================================
+    // Employees Collection
+    // ===============================================================
+
     match /employees/{employeeId} {
       allow read: if signedIn() && (
-        getUserData().employeeId == employeeId ||
-        getUserData().employerId == resource.data.employerId ||
-        getUserData().role == 'admin'
+        (hasRole('employee') && getUserData().employeeId != null && getUserData().employeeId == employeeId) ||
+        hasRole('admin')
       );
       allow write: if hasRole('admin');
     }
 
-    // --- Shifts Collection ---
+    // ===============================================================
+    // Shifts Collection
+    // ===============================================================
+
     match /shifts/{shiftId} {
       allow read: if signedIn() && (
-        (getUserData().role == 'employee' && resource.data.employeeId == getUserData().employeeId) ||
-        (getUserData().role == 'employer' && resource.data.employerId == getUserData().employerId) ||
-        getUserData().role == 'admin'
+        (hasRole('employee') && getUserData().employeeId != null && resource.data.employeeId == getUserData().employeeId) ||
+        hasRole('admin')
       );
-      allow write: if hasRole('admin');
+      allow create, update: if hasRole('admin') && isValidShift(request.resource.data);
+      allow delete: if hasRole('admin');
     }
 
-    // --- Attendance Records Collection ---
+    // ===============================================================
+    // Attendance Records Collection
+    // ===============================================================
+
     match /attendance_records/{recordId} {
       allow read: if signedIn() && (
-        resource.data.employeeId == getUserData().employeeId ||
-        resource.data.employerId == getUserData().employerId ||
-        getUserData().role == 'admin'
+        (hasRole('employee') && getUserData().employeeId != null && resource.data.employeeId == getUserData().employeeId) ||
+        hasRole('admin')
       );
-      // Employees can create/update only their own attendance records
-      allow create: if signedIn() && request.resource.data.employeeId == getUserData().employeeId;
-      allow update: if signedIn() && (
-        // Employees can punch out (update their own record)
-        (
-          request.resource.data.employeeId == getUserData().employeeId && 
-          (resource.data.approvedStatus == 'pending' || resource.data.approvedStatus == 'approved') &&
-          request.resource.data.approvedStatus == resource.data.approvedStatus
-        ) ||
-        // Employers can approve/reject
-        (getUserData().role == 'employer' && resource.data.employerId == getUserData().employerId) ||
-        getUserData().role == 'admin'
-      );
+
+      allow create: if signedIn() &&
+        hasRole('employee') &&
+        isValidAttendanceRecord(request.resource.data) &&
+        getUserData().employeeId != null &&
+        getUserData().employerId != null &&
+        request.resource.data.employeeId == getUserData().employeeId &&
+        request.resource.data.employerId == getUserData().employerId &&
+        request.resource.data.approvedStatus == 'pending' &&
+        (!('punchOutTime' in request.resource.data) || request.resource.data.punchOutTime == null) &&
+        (!('approvedByEmployerId' in request.resource.data) || request.resource.data.approvedByEmployerId == null) &&
+        request.resource.data.punchInVerified == false;
+
+      allow update: if signedIn() &&
+        isValidAttendanceRecord(request.resource.data) && (
+          // Employees can punch out on their own record
+          (
+            hasRole('employee') &&
+            getUserData().employeeId != null &&
+            resource.data.employeeId == getUserData().employeeId &&
+            resource.data.approvedStatus in ['pending', 'approved'] &&
+            areImmutableFieldsUnchanged([
+              'employeeId', 'employerId', 'shiftId', 'punchInTime',
+              'punchInLatitude', 'punchInLongitude', 'punchInVerified',
+              'approvedStatus', 'approvedByEmployerId', 'approvedTime', 'rejectionReason'
+            ]) &&
+            (
+              !('punchOutVerified' in request.resource.data) ||
+              request.resource.data.punchOutVerified == null ||
+              request.resource.data.punchOutVerified == false ||
+              request.resource.data.punchOutVerified == resource.data.punchOutVerified
+            )
+          ) ||
+          // Admins can approve/reject/update any record
+          hasRole('admin')
+        );
+
+      allow delete: if hasRole('admin');
     }
 
-    // --- Notifications Collection ---
+    // ===============================================================
+    // Notifications Collection
+    // ===============================================================
+
     match /notifications/{notificationId} {
-      allow read, update, delete: if signedIn() && resource.data.userId == request.auth.uid;
-      allow create: if signedIn();
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow create: if hasRole('admin') && isValidNotification(request.resource.data);
+      allow update: if signedIn() &&
+        resource.data.userId == request.auth.uid &&
+        isValidNotification(request.resource.data) &&
+        areImmutableFieldsUnchanged(['userId', 'title', 'body', 'type', 'createdAt']);
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Mail Collection (Trigger Email Extension)
+    // ===============================================================
+
+    match /mail/{mailId} {
+      allow read, update, delete: if false;
+      allow create: if hasRole('admin') && isValidMail(request.resource.data);
     }
   }
 }

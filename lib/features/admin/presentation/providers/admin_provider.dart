@@ -38,3 +38,10 @@ final adminAttendanceProvider = StreamProvider<List<AttendanceRecordModel>>((ref
   final repository = ref.watch(adminRepositoryProvider);
   return repository.getAllAttendance();
 });
+
+// Derived provider for pending attendance records awaiting admin approval
+final adminPendingApprovalsProvider = Provider<AsyncValue<List<AttendanceRecordModel>>>((ref) {
+  return ref.watch(adminAttendanceProvider).whenData(
+        (records) => records.where((r) => r.approvedStatus == 'pending').toList(),
+      );
+});

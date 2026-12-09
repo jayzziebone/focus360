@@ -1,7 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shiftsync/core/constants/app_constants.dart';
-import 'package:shiftsync/features/notifications/data/repositories/notification_repository.dart';
-import 'package:intl/intl.dart';
 import '../models/shift_model.dart';
 import '../models/attendance_record_model.dart';
 import 'package:shiftsync/features/admin/data/models/location_model.dart';
@@ -9,24 +7,25 @@ import 'package:shiftsync/features/auth/data/models/user_model.dart';
 
 class EmployeeRepository {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final NotificationRepository _notificationRepository = NotificationRepository();
 
-  // Stream of shifts for a specific employee
+  // Stream of shifts for a specific employee (bounded)
   Stream<List<ShiftModel>> getEmployeeShifts(String employeeId) {
     return _firestore
         .collection(AppConstants.shiftsCollection)
         .where('employeeId', isEqualTo: employeeId)
+        .limit(100)
         .snapshots()
         .map((snapshot) => snapshot.docs
             .map((doc) => ShiftModel.fromMap(doc.data(), doc.id))
             .toList());
   }
 
-  // Stream of attendance records for a specific employee
+  // Stream of attendance records for a specific employee (bounded)
   Stream<List<AttendanceRecordModel>> getEmployeeAttendanceHistory(String employeeId) {
     return _firestore
         .collection(AppConstants.attendanceCollection)
         .where('employeeId', isEqualTo: employeeId)
+        .limit(100)
         .snapshots()
         .map((snapshot) => snapshot.docs
             .map((doc) => AttendanceRecordModel.fromMap(doc.data(), doc.id))
@@ -54,56 +53,32 @@ class EmployeeRepository {
     }
   }
 
-  // Punch clock in
+  // Punch clock in (geofence verification & notifications are handled server-side by Cloud Functions)
   Future<void> punchIn(AttendanceRecordModel record) async {
     try {
+      // Ensure client cannot self-verify or self-approve on creation
+      final sanitizedRecord = record.copyWith(
+        punchInVerified: false,
+        approvedStatus: 'pending',
+      );
+
       // 1. Save attendance record
       await _firestore
           .collection(AppConstants.attendanceCollection)
-          .doc(record.id.isEmpty ? null : record.id)
-          .set(record.toMap());
+          .doc(sanitizedRecord.id.isEmpty ? null : sanitizedRecord.id)
+          .set(sanitizedRecord.toMap());
 
       // 2. Update shift status to 'in_progress'
       await _firestore
           .collection(AppConstants.shiftsCollection)
-          .doc(record.shiftId)
+          .doc(sanitizedRecord.shiftId)
           .update({'status': 'in_progress'});
-
-      // Send notifications
-      final timeStr = DateFormat('hh:mm a').format(record.punchInTime);
-      final oobStr = record.punchInVerified ? '' : ' ⚠️ [OUT OF BOUNDS ALERT]';
-      final title = 'Employee Clocked In 🕒';
-      final body = '${record.employeeName} clocked in at $timeStr for shift${oobStr}.';
-
-      // 1. Notify Employer
-      if (record.employerId != null) {
-        final employerUid = await _getUidByEmployerId(record.employerId!);
-        if (employerUid != null) {
-          await _sendNotification(
-            userId: employerUid,
-            title: title,
-            body: body,
-            type: 'punch_in',
-          );
-        }
-      }
-
-      // 2. Notify Admins
-      final adminUids = await _getAdminUids();
-      for (var adminUid in adminUids) {
-        await _sendNotification(
-          userId: adminUid,
-          title: title,
-          body: body,
-          type: 'punch_in',
-        );
-      }
     } catch (e) {
       rethrow;
     }
   }
 
-  // Punch clock out
+  // Punch clock out (geofence verification & notifications are handled server-side by Cloud Functions)
   Future<void> punchOut({
     required String recordId,
     required String shiftId,
@@ -112,7 +87,7 @@ class EmployeeRepository {
     required bool verified,
   }) async {
     try {
-      // 1. Update attendance record
+      // 1. Update attendance record (punchOutVerified is set authoritatively by Cloud Functions)
       await _firestore
           .collection(AppConstants.attendanceCollection)
           .doc(recordId)
@@ -120,7 +95,7 @@ class EmployeeRepository {
         'punchOutTime': Timestamp.fromDate(DateTime.now()),
         'punchOutLatitude': latitude,
         'punchOutLongitude': longitude,
-        'punchOutVerified': verified,
+        'punchOutVerified': false,
       });
 
       // 2. Update shift status to 'completed'
@@ -128,43 +103,6 @@ class EmployeeRepository {
           .collection(AppConstants.shiftsCollection)
           .doc(shiftId)
           .update({'status': 'completed'});
-
-      // Send notifications
-      final recordDoc = await _firestore.collection(AppConstants.attendanceCollection).doc(recordId).get();
-      if (recordDoc.exists) {
-        final recordMap = recordDoc.data()!;
-        final employeeName = recordMap['employeeName'] ?? 'An employee';
-        final employerId = recordMap['employerId'];
-
-        final timeStr = DateFormat('hh:mm a').format(DateTime.now());
-        final oobStr = verified ? '' : ' ⚠️ [OUT OF BOUNDS ALERT]';
-        final title = 'Employee Clocked Out 🕒';
-        final body = '$employeeName clocked out at $timeStr${oobStr}.';
-
-        // 1. Notify Employer
-        if (employerId != null) {
-          final employerUid = await _getUidByEmployerId(employerId);
-          if (employerUid != null) {
-            await _sendNotification(
-              userId: employerUid,
-              title: title,
-              body: body,
-              type: 'punch_out',
-            );
-          }
-        }
-
-        // 2. Notify Admins
-        final adminUids = await _getAdminUids();
-        for (var adminUid in adminUids) {
-          await _sendNotification(
-            userId: adminUid,
-            title: title,
-            body: body,
-            type: 'punch_out',
-          );
-        }
-      }
     } catch (e) {
       rethrow;
     }
@@ -195,43 +133,6 @@ class EmployeeRepository {
     } catch (e) {
       rethrow;
     }
-  }
-
-  // Helper to send a notification to a specific user UID
-  Future<void> _sendNotification({
-    required String userId,
-    required String title,
-    required String body,
-    required String type,
-  }) async {
-    await _notificationRepository.sendNotification(
-      userId: userId,
-      title: title,
-      body: body,
-      type: type,
-    );
-  }
-
-  // Look up user UID from employerId
-  Future<String?> _getUidByEmployerId(String employerId) async {
-    final query = await _firestore
-        .collection(AppConstants.usersCollection)
-        .where('employerId', isEqualTo: employerId)
-        .limit(1)
-        .get();
-    if (query.docs.isNotEmpty) {
-      return query.docs.first.id;
-    }
-    return null;
-  }
-
-  // Get all Admin UIDs
-  Future<List<String>> _getAdminUids() async {
-    final query = await _firestore
-        .collection(AppConstants.usersCollection)
-        .where('role', isEqualTo: 'admin')
-        .get();
-    return query.docs.map((doc) => doc.id).toList();
   }
 
   // Stream of employer user details

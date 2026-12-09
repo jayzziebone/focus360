@@ -44,8 +44,15 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     final authState = ref.watch(authProvider);
     final user = authState.userModel;
 
+    final pendingCount = ref.watch(adminPendingApprovalsProvider).when(
+          data: (list) => list.length,
+          loading: () => 0,
+          error: (_, _) => 0,
+        );
+
     final List<Widget> pages = [
       _buildOverviewTab(user?.fullName ?? 'Administrator'),
+      _buildApprovalsTab(),
       _buildEmployersTab(),
       _buildEmployeesTab(),
       _buildSchedulesTab(),
@@ -55,42 +62,114 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
+        bottom: false,
         child: pages[_currentIndex],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: (index) {
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+          child: Container(
+            height: 64,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(32),
+              border: Border.all(color: const Color(0x14191C1E)),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.secondary.withValues(alpha: 0.10),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _buildFloatingNavItem(
+                  index: 0,
+                  icon: Icons.admin_panel_settings_outlined,
+                  selectedIcon: Icons.admin_panel_settings,
+                  tooltip: 'Overview',
+                ),
+                _buildFloatingNavItem(
+                  index: 1,
+                  icon: Icons.fact_check_outlined,
+                  selectedIcon: Icons.fact_check,
+                  tooltip: 'Approvals',
+                  badgeCount: pendingCount,
+                ),
+                _buildFloatingNavItem(
+                  index: 2,
+                  icon: Icons.business_outlined,
+                  selectedIcon: Icons.business,
+                  tooltip: 'Employers',
+                ),
+                _buildFloatingNavItem(
+                  index: 3,
+                  icon: Icons.people_outline,
+                  selectedIcon: Icons.people,
+                  tooltip: 'Employees',
+                ),
+                _buildFloatingNavItem(
+                  index: 4,
+                  icon: Icons.calendar_month_outlined,
+                  selectedIcon: Icons.calendar_month,
+                  tooltip: 'Schedules',
+                ),
+                _buildFloatingNavItem(
+                  index: 5,
+                  icon: Icons.settings_outlined,
+                  selectedIcon: Icons.settings,
+                  tooltip: 'Settings',
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFloatingNavItem({
+    required int index,
+    required IconData icon,
+    required IconData selectedIcon,
+    required String tooltip,
+    int badgeCount = 0,
+  }) {
+    final isSelected = _currentIndex == index;
+    final iconWidget = Icon(
+      isSelected ? selectedIcon : icon,
+      color: isSelected ? AppColors.primary : AppColors.secondary,
+      size: 24,
+    );
+
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: () {
           setState(() {
             _currentIndex = index;
           });
         },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.admin_panel_settings_outlined, color: AppColors.secondary),
-            selectedIcon: Icon(Icons.admin_panel_settings, color: AppColors.primary),
-            label: 'Overview',
+        borderRadius: BorderRadius.circular(24),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeInOut,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.primary.withValues(alpha: 0.12) : Colors.transparent,
+            borderRadius: BorderRadius.circular(24),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.business_outlined, color: AppColors.secondary),
-            selectedIcon: Icon(Icons.business, color: AppColors.primary),
-            label: 'Employers',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.people_outline, color: AppColors.secondary),
-            selectedIcon: Icon(Icons.people, color: AppColors.primary),
-            label: 'Employees',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.calendar_month_outlined, color: AppColors.secondary),
-            selectedIcon: Icon(Icons.calendar_month, color: AppColors.primary),
-            label: 'Schedules',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined, color: AppColors.secondary),
-            selectedIcon: Icon(Icons.settings, color: AppColors.primary),
-            label: 'Settings',
-          ),
-        ],
+          child: badgeCount > 0
+              ? Badge(
+                  label: Text('$badgeCount'),
+                  child: iconWidget,
+                )
+              : iconWidget,
+        ),
       ),
     );
   }
@@ -336,76 +415,127 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
 
             const SizedBox(height: 32),
             Text(
-              'System Domains',
+              'Quick Access',
               style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, color: AppColors.secondary),
             ),
+            const SizedBox(height: 4),
+            const Text(
+              'Jump directly to any workspace section',
+              style: TextStyle(fontSize: 12, color: AppColors.outline),
+            ),
             const SizedBox(height: 16),
-            Card(
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: AppColors.primary.withOpacity(0.1), width: 1),
-              ),
-              child: ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(Icons.business, color: AppColors.primary),
+            GridView.count(
+              crossAxisCount: 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 1.22,
+              children: [
+                _buildQuickAccessTile(
+                  title: 'Approvals Queue',
+                  subtitle: ref.watch(adminPendingApprovalsProvider).when(
+                        data: (list) => list.isEmpty ? 'All caught up' : '${list.length} pending review',
+                        loading: () => 'Loading...',
+                        error: (_, _) => 'Review punches',
+                      ),
+                  icon: Icons.fact_check_rounded,
+                  color: AppColors.primary,
+                  targetIndex: 1,
                 ),
-                title: const Text('Manage Organizations & Employers', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.secondary)),
-                subtitle: const Text('Create, edit, or configure employers'),
-                trailing: const Icon(Icons.chevron_right, color: AppColors.secondary),
-                onTap: () => setState(() => _currentIndex = 1),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: AppColors.tertiary.withOpacity(0.1), width: 1),
-              ),
-              child: ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AppColors.tertiary.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(Icons.people, color: AppColors.tertiary),
+                _buildQuickAccessTile(
+                  title: 'Employers & Sites',
+                  subtitle: 'Saved client sites',
+                  icon: Icons.business_rounded,
+                  color: AppColors.secondary,
+                  targetIndex: 2,
                 ),
-                title: const Text('Manage Employees & Staff', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.secondary)),
-                subtitle: const Text('Assign employees and roles'),
-                trailing: const Icon(Icons.chevron_right, color: AppColors.secondary),
-                onTap: () => setState(() => _currentIndex = 2),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: Colors.amber.withOpacity(0.1), width: 1),
-              ),
-              child: ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.amber.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(Icons.calendar_month, color: Colors.amber),
+                _buildQuickAccessTile(
+                  title: 'Employees & Staff',
+                  subtitle: 'Onboard & manage',
+                  icon: Icons.people_rounded,
+                  color: AppColors.tertiary,
+                  targetIndex: 3,
                 ),
-                title: const Text('Global Shifts & Roster Maker', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.secondary)),
-                subtitle: const Text('Create and publish employee schedules'),
-                trailing: const Icon(Icons.chevron_right, color: AppColors.secondary),
-                onTap: () => setState(() => _currentIndex = 3),
-              ),
+                _buildQuickAccessTile(
+                  title: 'Shifts & Roster',
+                  subtitle: 'Schedule shifts',
+                  icon: Icons.calendar_month_rounded,
+                  color: Colors.amber.shade700,
+                  targetIndex: 4,
+                ),
+              ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickAccessTile({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+    required int targetIndex,
+  }) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: () => setState(() => _currentIndex = targetIndex),
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: color.withValues(alpha: 0.16), width: 1),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(icon, color: color, size: 22),
+                  ),
+                  Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.outline.withValues(alpha: 0.7)),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: AppColors.secondary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.outline,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -437,7 +567,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
             ],
           ),
           const SizedBox(height: 4),
-          const Text('Manage corporate employer profiles', style: TextStyle(color: AppColors.outline)),
+          const Text('Saved employers for location & shift assignment', style: TextStyle(color: AppColors.outline)),
           const SizedBox(height: 24),
           Expanded(
             child: employersStream.when(
@@ -449,11 +579,11 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                       children: [
                         Icon(Icons.business, size: 64, color: AppColors.outline.withOpacity(0.5)),
                         const SizedBox(height: 16),
-                        const Text('No employers registered yet.', style: TextStyle(fontWeight: FontWeight.bold)),
+                        const Text('No employers saved yet.', style: TextStyle(fontWeight: FontWeight.bold)),
                         const SizedBox(height: 8),
                         TextButton(
                           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const OnboardEmployerScreen())),
-                          child: const Text('Add Employer Now'),
+                          child: const Text('Save Employer Now'),
                         )
                       ],
                     ),
@@ -698,115 +828,68 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     );
   }
 
-  // --- TAB: SCHEDULES / SHIFTS & LOCATIONS ---
+  // --- TAB: SCHEDULES ---
   Widget _buildSchedulesTab() {
     final shiftsStream = ref.watch(adminShiftsProvider);
-    final locationsStream = ref.watch(adminLocationsProvider);
     final employersStream = ref.watch(adminEmployersProvider);
     final employeesStream = ref.watch(adminEmployeesProvider);
     final attendanceStream = ref.watch(adminAttendanceProvider);
 
-    return DefaultTabController(
-      length: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Schedules & Sites',
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.secondary,
-                      ),
-                ),
-                // Pop-up menu or combo button for options
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.archive_outlined, color: AppColors.primary, size: 28),
-                      tooltip: 'View Schedules Archive',
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const AdminSchedulesArchiveScreen(),
-                        ),
-                      ),
+    return Padding(
+      padding: const EdgeInsets.all(20.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Schedules',
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.secondary,
                     ),
-                    const SizedBox(width: 8),
-                    PopupMenuButton<String>(
-                      icon: const Icon(Icons.add_circle, color: Colors.amber, size: 36),
-                      onSelected: (value) {
-                        if (value == 'shift') {
-                          employeesStream.whenData((employees) {
-                            locationsStream.whenData((locations) {
-                              if (employees.isEmpty || locations.isEmpty) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Please onboard both Employees and Locations before scheduling shifts.')),
-                                );
-                              } else {
-                                _showCreateShiftSheet(context, employees, locations);
-                              }
-                            });
-                          });
-                        } else if (value == 'location') {
-                          employersStream.whenData((employers) {
-                            if (employers.isEmpty) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Please onboard an Employer before adding geofenced locations.')),
-                              );
-                            } else {
-                              _showAddLocationSheet(context, employers);
-                            }
-                          });
-                        }
-                      },
-                      itemBuilder: (BuildContext context) => [
-                        const PopupMenuItem(
-                          value: 'shift',
-                          child: Row(
-                            children: [
-                              Icon(Icons.calendar_month, color: AppColors.primary),
-                              SizedBox(width: 8),
-                              Text('Create Shift Schedule'),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          value: 'location',
-                          child: Row(
-                            children: [
-                              Icon(Icons.pin_drop, color: Colors.amber),
-                              SizedBox(width: 8),
-                              Text('Add Work Location'),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const TabBar(
-              labelColor: AppColors.primary,
-              unselectedLabelColor: AppColors.outline,
-              indicatorColor: AppColors.primary,
-              tabs: [
-                Tab(text: 'Shifts Roster'),
-                Tab(text: 'Workplace Locations'),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Expanded(
-              child: TabBarView(
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Tab Content: Shifts List
-                  shiftsStream.when(
+                  IconButton(
+                    icon: const Icon(Icons.archive_outlined, color: AppColors.primary, size: 28),
+                    tooltip: 'View Schedules Archive',
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const AdminSchedulesArchiveScreen(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    icon: const Icon(Icons.add_circle, color: Colors.amber, size: 36),
+                    tooltip: 'Create Shift Schedule',
+                    onPressed: () {
+                      employeesStream.whenData((employees) {
+                        employersStream.whenData((employers) {
+                          if (employees.isEmpty || employers.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Please save both Employees and Employers before scheduling shifts.'),
+                              ),
+                            );
+                          } else {
+                            _showCreateShiftSheet(context, employees, employers);
+                          }
+                        });
+                      });
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: shiftsStream.when(
                     data: (list) {
                       final attendanceList = attendanceStream.value ?? [];
 
@@ -930,8 +1013,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                                             icon: const Icon(Icons.edit, size: 20, color: AppColors.primary),
                                             onPressed: () {
                                               employeesStream.whenData((employees) {
-                                                locationsStream.whenData((locations) {
-                                                  _showEditShiftDialog(context, shift, employees, locations);
+                                                employersStream.whenData((employers) {
+                                                  _showEditShiftDialog(context, shift, employees, employers);
                                                 });
                                               });
                                             },
@@ -1022,124 +1105,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                     loading: () => const Center(child: CircularProgressIndicator(color: Colors.amber)),
                     error: (err, _) => Center(child: Text('Error loading shifts: $err', style: const TextStyle(color: AppColors.error))),
                   ),
-
-                  // Tab Content: Locations List
-                  locationsStream.when(
-                    data: (list) {
-                      if (list.isEmpty) {
-                        return Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.pin_drop, size: 64, color: Colors.amber.withOpacity(0.5)),
-                              const SizedBox(height: 16),
-                              const Text('No locations added yet.', style: TextStyle(fontWeight: FontWeight.bold)),
-                              const SizedBox(height: 8),
-                              const Text('Tap the "+" icon above to add locations.', style: TextStyle(fontSize: 12, color: AppColors.outline)),
-                            ],
-                          ),
-                        );
-                      }
-                      return ListView.builder(
-                        itemCount: list.length,
-                        itemBuilder: (context, index) {
-                          final loc = list[index];
-                          return Card(
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              side: BorderSide(color: Colors.amber.withOpacity(0.2)),
-                            ),
-                            margin: const EdgeInsets.only(bottom: 12),
-                            child: ListTile(
-                              onTap: () {
-                                final employersList = employersStream.value ?? [];
-                                _showEditLocationDialog(context, loc, employersList);
-                              },
-                              contentPadding: const EdgeInsets.all(16),
-                              title: Text(loc.name, style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.secondary)),
-                              subtitle: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const SizedBox(height: 4),
-                                  Text(loc.address, style: const TextStyle(fontSize: 12)),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    'GPS: (${loc.latitude.toStringAsFixed(5)}, ${loc.longitude.toStringAsFixed(5)}) • Radius: ${loc.radiusMeters}m',
-                                    style: TextStyle(fontSize: 10, color: AppColors.outline, fontWeight: FontWeight.bold),
-                                  ),
-                                ],
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.edit_outlined, color: Colors.amber),
-                                    tooltip: 'Modify Location',
-                                    onPressed: () {
-                                      final employersList = employersStream.value ?? [];
-                                      _showEditLocationDialog(context, loc, employersList);
-                                    },
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete_outline, color: AppColors.error),
-                                    tooltip: 'Delete Location',
-                                    onPressed: () async {
-                                      final confirm = await showDialog<bool>(
-                                        context: context,
-                                        builder: (context) => AlertDialog(
-                                          title: const Text('Delete Workplace Location?'),
-                                          content: const Text('Are you sure you want to permanently delete this workplace location? This cannot be undone.'),
-                                          actions: [
-                                            TextButton(
-                                              onPressed: () => Navigator.pop(context, false),
-                                              child: const Text('CANCEL'),
-                                            ),
-                                            ElevatedButton(
-                                              style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-                                              onPressed: () => Navigator.pop(context, true),
-                                              child: const Text('DELETE', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                      if (confirm == true) {
-                                        try {
-                                          final adminRepo = ref.read(adminRepositoryProvider);
-                                          await adminRepo.deleteLocation(loc.id);
-                                          if (context.mounted) {
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              const SnackBar(
-                                                content: Text('Workplace location deleted successfully.'),
-                                                backgroundColor: AppColors.error,
-                                              ),
-                                            );
-                                          }
-                                        } catch (e) {
-                                          if (context.mounted) {
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.error),
-                                            );
-                                          }
-                                        }
-                                      }
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      );
-                    },
-                    loading: () => const Center(child: CircularProgressIndicator(color: Colors.amber)),
-                    error: (err, _) => Center(child: Text('Error loading locations: $err', style: const TextStyle(color: AppColors.error))),
-                  ),
-                ],
-              ),
-            )
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -1929,10 +1896,10 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   }
 
   // Sheet 4: Create Shift
-  void _showCreateShiftSheet(BuildContext context, List<UserModel> employees, List<LocationModel> locations) {
+  void _showCreateShiftSheet(BuildContext context, List<UserModel> employees, List<UserModel> employers) {
     final formKey = GlobalKey<FormState>();
     UserModel selectedEmployee = employees.first;
-    LocationModel selectedLocation = locations.first;
+    UserModel selectedEmployer = employers.first;
     DateTime startDate = DateTime.now();
     TimeOfDay startTime = const TimeOfDay(hour: 9, minute: 0);
     TimeOfDay endTime = const TimeOfDay(hour: 17, minute: 0);
@@ -2002,23 +1969,23 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                       ),
                       const SizedBox(height: 12),
 
-                      // Select Location
-                      DropdownButtonFormField<LocationModel>(
-                        value: selectedLocation,
+                      // Select Employer / Site
+                      DropdownButtonFormField<UserModel>(
+                        value: selectedEmployer,
                         decoration: const InputDecoration(
-                          labelText: 'Select Location/Site',
-                          prefixIcon: Icon(Icons.place),
+                          labelText: 'Select Employer / Site',
+                          prefixIcon: Icon(Icons.business),
                         ),
-                        items: locations.map((loc) {
-                          return DropdownMenuItem<LocationModel>(
-                            value: loc,
-                            child: Text(loc.name),
+                        items: employers.map((emp) {
+                          return DropdownMenuItem<UserModel>(
+                            value: emp,
+                            child: Text(emp.fullName),
                           );
                         }).toList(),
                         onChanged: (value) {
                           if (value != null) {
                             setModalState(() {
-                              selectedLocation = value;
+                              selectedEmployer = value;
                             });
                           }
                         },
@@ -2139,13 +2106,16 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                                       throw Exception('Shift end time cannot be before start time.');
                                     }
 
+                                    final resolvedEmployerId =
+                                        selectedEmployer.employerId ?? selectedEmployer.uid;
+
                                     final shift = ShiftModel(
                                       id: '',
                                       employeeId: selectedEmployee.employeeId ?? '',
                                       employeeName: selectedEmployee.fullName,
-                                      employerId: selectedLocation.employerId,
-                                      locationId: selectedLocation.id,
-                                      locationName: selectedLocation.name,
+                                      employerId: resolvedEmployerId,
+                                      locationId: resolvedEmployerId,
+                                      locationName: selectedEmployer.fullName,
                                       startTime: startDT,
                                       endTime: endDT,
                                       status: 'scheduled',
@@ -2153,11 +2123,12 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                                     );
 
                                     final adminRepo = ref.read(adminRepositoryProvider);
+                                    await adminRepo.syncEmployerLocation(selectedEmployer);
                                     await adminRepo.createShift(shift);
 
-                                    if (selectedEmployee.employerId != selectedLocation.employerId) {
+                                    if (selectedEmployee.employerId != resolvedEmployerId) {
                                       final updatedEmployee = selectedEmployee.copyWith(
-                                        employerId: selectedLocation.employerId,
+                                        employerId: resolvedEmployerId,
                                         updatedAt: DateTime.now(),
                                       );
                                       await adminRepo.updateUserProfile(updatedEmployee);
@@ -2201,16 +2172,16 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     BuildContext context,
     ShiftModel shift,
     List<UserModel> employees,
-    List<LocationModel> locations,
+    List<UserModel> employers,
   ) {
     final formKey = GlobalKey<FormState>();
     UserModel selectedEmployee = employees.firstWhere(
       (emp) => emp.employeeId == shift.employeeId,
       orElse: () => employees.first,
     );
-    LocationModel selectedLocation = locations.firstWhere(
-      (loc) => loc.id == shift.locationId,
-      orElse: () => locations.first,
+    UserModel selectedEmployer = employers.firstWhere(
+      (emp) => (emp.employerId ?? emp.uid) == shift.employerId || (emp.employerId ?? emp.uid) == shift.locationId,
+      orElse: () => employers.first,
     );
     DateTime startDate = shift.startTime;
     TimeOfDay startTime = TimeOfDay(hour: shift.startTime.hour, minute: shift.startTime.minute);
@@ -2290,22 +2261,22 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                                 },
                               ),
                               const SizedBox(height: 12),
-                              DropdownButtonFormField<LocationModel>(
-                                value: selectedLocation,
+                              DropdownButtonFormField<UserModel>(
+                                value: selectedEmployer,
                                 decoration: const InputDecoration(
-                                  labelText: 'Select Location/Site',
-                                  prefixIcon: Icon(Icons.place),
+                                  labelText: 'Select Employer / Site',
+                                  prefixIcon: Icon(Icons.business),
                                 ),
-                                items: locations.map((loc) {
-                                  return DropdownMenuItem<LocationModel>(
-                                    value: loc,
-                                    child: Text(loc.name),
+                                items: employers.map((emp) {
+                                  return DropdownMenuItem<UserModel>(
+                                    value: emp,
+                                    child: Text(emp.fullName),
                                   );
                                 }).toList(),
                                 onChanged: (value) {
                                   if (value != null) {
                                     setModalState(() {
-                                      selectedLocation = value;
+                                      selectedEmployer = value;
                                     });
                                   }
                                 },
@@ -2480,21 +2451,25 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                                                   throw Exception('End time cannot be before start time.');
                                                 }
 
+                                                final resolvedEmployerId =
+                                                    selectedEmployer.employerId ?? selectedEmployer.uid;
+
                                                 final updatedShift = shift.copyWith(
                                                   employeeId: selectedEmployee.employeeId ?? '',
                                                   employeeName: selectedEmployee.fullName,
-                                                  employerId: selectedLocation.employerId,
-                                                  locationId: selectedLocation.id,
-                                                  locationName: selectedLocation.name,
+                                                  employerId: resolvedEmployerId,
+                                                  locationId: resolvedEmployerId,
+                                                  locationName: selectedEmployer.fullName,
                                                   startTime: startDT,
                                                   endTime: endDT,
                                                 );
 
                                                 final adminRepo = ref.read(adminRepositoryProvider);
+                                                await adminRepo.syncEmployerLocation(selectedEmployer);
                                                 await adminRepo.updateShift(updatedShift);
-                                                if (selectedEmployee.employerId != selectedLocation.employerId) {
+                                                if (selectedEmployee.employerId != resolvedEmployerId) {
                                                   final updatedEmployee = selectedEmployee.copyWith(
-                                                    employerId: selectedLocation.employerId,
+                                                    employerId: resolvedEmployerId,
                                                     updatedAt: DateTime.now(),
                                                   );
                                                   await adminRepo.updateUserProfile(updatedEmployee);
@@ -2534,6 +2509,241 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               },
             ),
           ),
+        );
+      },
+    );
+  }
+
+  // --- TAB: APPROVALS QUEUE ---
+  Widget _buildApprovalsTab() {
+    final pendingStream = ref.watch(adminPendingApprovalsProvider);
+    final adminUid = ref.watch(authProvider).userModel?.uid ?? 'admin';
+
+    return Padding(
+      padding: const EdgeInsets.all(20.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Approvals Queue',
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.secondary,
+                ),
+          ),
+          const SizedBox(height: 4),
+          const Text('Review pending employee punch-in records', style: TextStyle(color: AppColors.outline)),
+          const SizedBox(height: 24),
+          Expanded(
+            child: pendingStream.when(
+              data: (list) {
+                if (list.isEmpty) {
+                  return Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.fact_check, size: 64, color: AppColors.primary.withValues(alpha: 0.3)),
+                        const SizedBox(height: 16),
+                        const Text('Queue is all clear!', style: TextStyle(fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 8),
+                        const Text('No pending attendance records need review.', style: TextStyle(fontSize: 12, color: AppColors.outline)),
+                      ],
+                    ),
+                  );
+                }
+
+                return ListView.builder(
+                  itemCount: list.length,
+                  itemBuilder: (context, index) {
+                    final record = list[index];
+                    final inTimeStr = DateFormat('hh:mm a').format(record.punchInTime);
+                    final formattedDate = DateFormat('EEEE, MMMM d').format(record.punchInTime);
+
+                    return Card(
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(color: AppColors.primary.withValues(alpha: 0.15)),
+                      ),
+                      margin: const EdgeInsets.only(bottom: 16),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                CircleAvatar(
+                                  backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+                                  child: Text(
+                                    record.employeeName.isNotEmpty ? record.employeeName[0].toUpperCase() : 'E',
+                                    style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(record.employeeName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.secondary)),
+                                      Text(formattedDate, style: const TextStyle(color: AppColors.outline, fontSize: 12)),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            Text('Clocked In at: $inTimeStr', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Icon(
+                                  record.punchInVerified ? Icons.gps_fixed : Icons.gps_off,
+                                  size: 14,
+                                  color: record.punchInVerified ? AppColors.success : AppColors.error,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'GPS Status: ${record.punchInVerified ? "Coordinates Verified" : "Out of bounds (OOB)"}',
+                                  style: TextStyle(
+                                    color: record.punchInVerified ? AppColors.success : AppColors.error,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                TextButton(
+                                  onPressed: () => _showRejectDialog(context, record, adminUid),
+                                  style: TextButton.styleFrom(foregroundColor: AppColors.error),
+                                  child: const Text('REJECT LOG', style: TextStyle(fontWeight: FontWeight.bold)),
+                                ),
+                                const SizedBox(width: 12),
+                                ElevatedButton(
+                                  onPressed: () async {
+                                    final messenger = ScaffoldMessenger.of(context);
+                                    try {
+                                      final repo = ref.read(adminRepositoryProvider);
+                                      await repo.approveAttendance(record.id, adminUid);
+                                      messenger.showSnackBar(
+                                        const SnackBar(
+                                          content: Text('Punch record approved successfully!'),
+                                          backgroundColor: AppColors.success,
+                                        ),
+                                      );
+                                    } catch (e) {
+                                      messenger.showSnackBar(
+                                        SnackBar(content: Text('Error approving: $e'), backgroundColor: AppColors.error),
+                                      );
+                                    }
+                                  },
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.primary,
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                  ),
+                                  child: const Text('APPROVE LOG', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, _) => Center(child: Text('Error loading approvals: $err')),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showRejectDialog(BuildContext context, AttendanceRecordModel record, String adminUid) {
+    final reasonController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    bool isLoading = false;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final messenger = ScaffoldMessenger.of(context);
+            return AlertDialog(
+              title: const Text('Reject Attendance Punch'),
+              content: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Provide a mandatory reason for rejecting ${record.employeeName}\'s punch record.',
+                      style: const TextStyle(fontSize: 13, color: AppColors.outline),
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: reasonController,
+                      decoration: const InputDecoration(
+                        labelText: 'Rejection Reason',
+                        hintText: 'e.g. Out of bounds, late punch, etc.',
+                      ),
+                      validator: (v) => v == null || v.trim().isEmpty ? 'Rejection reason is required' : null,
+                      maxLines: 2,
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isLoading ? null : () => Navigator.pop(context),
+                  child: const Text('CANCEL'),
+                ),
+                ElevatedButton(
+                  onPressed: isLoading
+                      ? null
+                      : () async {
+                          if (formKey.currentState!.validate()) {
+                            setDialogState(() => isLoading = true);
+                            try {
+                              final repo = ref.read(adminRepositoryProvider);
+                              await repo.rejectAttendance(
+                                record.id,
+                                adminUid,
+                                reasonController.text.trim(),
+                              );
+                              if (!context.mounted) return;
+                              Navigator.pop(context);
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text('Attendance punch for ${record.employeeName} rejected.'),
+                                  backgroundColor: AppColors.error,
+                                ),
+                              );
+                            } catch (e) {
+                              messenger.showSnackBar(
+                                SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.error),
+                              );
+                              setDialogState(() => isLoading = false);
+                            }
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+                  child: isLoading
+                      ? const SizedBox(height: 16, width: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                      : const Text('CONFIRM REJECT', style: TextStyle(color: Colors.white)),
+                ),
+              ],
+            );
+          },
         );
       },
     );

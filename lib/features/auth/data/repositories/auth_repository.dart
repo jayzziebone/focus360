@@ -70,43 +70,6 @@ class AuthRepository {
     }
   }
 
-  // Helper method to seed initial users for test/dev purposes
-  Future<void> seedMockUser(String email, String password, String fullName, UserRole role) async {
-    try {
-      UserCredential credential;
-      try {
-        credential = await _firebaseAuth.createUserWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-      } catch (authError) {
-        // If user already exists, sign in instead to update profile
-        credential = await _firebaseAuth.signInWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-      }
-
-      final uid = credential.user!.uid;
-      final mockUser = UserModel(
-        uid: uid,
-        email: email,
-        fullName: fullName,
-        role: role,
-        employerId: role == UserRole.employer ? 'employer_mock_1' : (role == UserRole.employee ? 'employer_mock_1' : null),
-        employeeId: role == UserRole.employee ? 'employee_mock_1' : null,
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
-        isActive: true,
-      );
-
-      await saveUserProfile(mockUser);
-    } catch (e) {
-      // Logging or handling error during seeding
-      print('Seeding user error: $e');
-    }
-  }
-
   // Update password of current user
   Future<void> updatePassword(String newPassword) async {
     try {

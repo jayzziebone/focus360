@@ -4,7 +4,6 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shiftsync/core/constants/app_colors.dart';
 import 'package:shiftsync/features/admin/presentation/providers/admin_provider.dart';
-import 'package:shiftsync/features/auth/data/models/user_model.dart';
 
 class OnboardEmployerScreen extends ConsumerStatefulWidget {
   const OnboardEmployerScreen({super.key});
@@ -17,7 +16,6 @@ class _OnboardEmployerScreenState extends ConsumerState<OnboardEmployerScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
   final _employerIdController = TextEditingController();
   final _latitudeController = TextEditingController(text: '37.7749');
   final _longitudeController = TextEditingController(text: '-122.4194');
@@ -28,7 +26,6 @@ class _OnboardEmployerScreenState extends ConsumerState<OnboardEmployerScreen> {
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
-    _passwordController.dispose();
     _employerIdController.dispose();
     _latitudeController.dispose();
     _longitudeController.dispose();
@@ -41,7 +38,7 @@ class _OnboardEmployerScreenState extends ConsumerState<OnboardEmployerScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text(
-          'Onboard Employer',
+          'Save Employer',
           style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.secondary),
         ),
         elevation: 0,
@@ -91,7 +88,7 @@ class _OnboardEmployerScreenState extends ConsumerState<OnboardEmployerScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Onboard a new corporate firm to assign work locations and shifts.',
+                                'Save an employer record to assign work locations and shifts.',
                                 style: TextStyle(fontSize: 12, color: AppColors.outline),
                               ),
                             ],
@@ -124,16 +121,6 @@ class _OnboardEmployerScreenState extends ConsumerState<OnboardEmployerScreen> {
                     if (!RegExp(r'^[\w-\.\+]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(v)) return 'Enter a valid email';
                     return null;
                   },
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _passwordController,
-                  decoration: const InputDecoration(
-                    labelText: 'Login Password',
-                    prefixIcon: Icon(Icons.lock),
-                  ),
-                  obscureText: true,
-                  validator: (v) => v == null || v.length < 6 ? 'Password must be at least 6 characters' : null,
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -269,11 +256,9 @@ class _OnboardEmployerScreenState extends ConsumerState<OnboardEmployerScreen> {
                               setState(() => _isLoading = true);
                               try {
                                 final adminRepo = ref.read(adminRepositoryProvider);
-                                await adminRepo.onboardUser(
+                                await adminRepo.saveEmployer(
                                   email: _emailController.text.trim(),
-                                  password: _passwordController.text,
                                   fullName: _nameController.text.trim(),
-                                  role: UserRole.employer,
                                   employerId: _employerIdController.text.trim().isEmpty ? null : _employerIdController.text.trim(),
                                   latitude: double.tryParse(_latitudeController.text.trim()),
                                   longitude: double.tryParse(_longitudeController.text.trim()),
@@ -282,7 +267,7 @@ class _OnboardEmployerScreenState extends ConsumerState<OnboardEmployerScreen> {
                                   Navigator.pop(context);
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
-                                      content: Text('Onboarded employer "${_nameController.text}" successfully!'),
+                                      content: Text('Saved employer "${_nameController.text}" successfully!'),
                                       backgroundColor: AppColors.success,
                                     ),
                                   );
@@ -300,7 +285,7 @@ class _OnboardEmployerScreenState extends ConsumerState<OnboardEmployerScreen> {
                           },
                     child: _isLoading
                         ? const CircularProgressIndicator(color: Colors.white)
-                        : const Text('ONBOARD EMPLOYER', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+                        : const Text('SAVE EMPLOYER', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
                   ),
                 ),
                 const SizedBox(height: 24),

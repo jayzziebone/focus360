@@ -54,48 +54,51 @@ class AuthNotifier extends Notifier<AuthState> {
   void _init() {
     bool hasInitialized = false;
 
-    // Absolute fallback timeout of 5.5 seconds
-    Future.delayed(const Duration(milliseconds: 5500), () {
+    // Fallback timeout of 6 seconds in case auth stream stalls
+    Future.delayed(const Duration(seconds: 6), () {
       if (!hasInitialized) {
         hasInitialized = true;
         state = AuthState(isInitialised: true);
       }
     });
 
-    // Paced delay of 4 seconds to allow splash screen animations to render fully
-    Future.delayed(const Duration(seconds: 4), () {
+    _authRepository.authStateChanges.listen((User? user) async {
       if (hasInitialized) return;
 
-      _authRepository.authStateChanges.listen((User? user) async {
-        if (hasInitialized) return;
-
-        if (user == null) {
-          hasInitialized = true;
-          state = AuthState(isInitialised: true);
-        } else {
-          try {
-            // Profile fetch with 1.5 second timeout guard to prevent network stalls
-            final profile = await _authRepository.getUserProfile(user.uid).timeout(
-              const Duration(milliseconds: 1500),
-              onTimeout: () => throw Exception('Profile fetch timed out'),
-            );
+      if (user == null) {
+        hasInitialized = true;
+        state = AuthState(isInitialised: true);
+      } else {
+        try {
+          final profile = await _authRepository.getUserProfile(user.uid).timeout(
+            const Duration(seconds: 5),
+            onTimeout: () => throw Exception('Profile fetch timed out'),
+          );
+          if (profile != null && profile.role == UserRole.employer) {
+            await _authRepository.signOut();
             hasInitialized = true;
             state = AuthState(
-              userModel: profile,
+              errorMessage: 'Employer login is disabled. Only Admin and Employee accounts are supported.',
               isInitialised: true,
             );
-            if (profile != null) {
-              ref.read(notificationRepositoryProvider).updateFcmToken(profile.uid);
-            }
-          } catch (e) {
-            hasInitialized = true;
-            state = AuthState(
-              errorMessage: 'Failed to load user profile: ${e.toString()}',
-              isInitialised: true,
-            );
+            return;
           }
+          hasInitialized = true;
+          state = AuthState(
+            userModel: profile,
+            isInitialised: true,
+          );
+          if (profile != null) {
+            ref.read(notificationRepositoryProvider).updateFcmToken(profile.uid);
+          }
+        } catch (e) {
+          hasInitialized = true;
+          state = AuthState(
+            errorMessage: 'Failed to load user profile: ${e.toString()}',
+            isInitialised: true,
+          );
         }
-      });
+      }
     });
   }
 
@@ -109,6 +112,14 @@ class AuthNotifier extends Notifier<AuthState> {
         state = state.copyWith(
           isLoading: false,
           errorMessage: 'User profile does not exist in FireStore.',
+        );
+        return false;
+      }
+      if (profile.role == UserRole.employer) {
+        await _authRepository.signOut();
+        state = state.copyWith(
+          isLoading: false,
+          errorMessage: 'Employer login is disabled. Only Admin and Employee accounts are supported.',
         );
         return false;
       }
@@ -141,21 +152,27 @@ class AuthNotifier extends Notifier<AuthState> {
     required String fullName,
     required UserRole role,
   }) async {
+    if (role != UserRole.employee) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Public registration is only available for Employee accounts.',
+      );
+      return false;
+    }
+
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final credential = await _authRepository.signUp(email, password);
       final uid = credential.user!.uid;
 
-      // Build profile based on role
-      final employerId = role == UserRole.employer ? 'employer_$uid' : null;
-      final employeeId = role == UserRole.employee ? 'employee_$uid' : null;
+      final employeeId = 'employee_$uid';
 
       final userProfile = UserModel(
         uid: uid,
         email: email,
         fullName: fullName,
-        role: role,
-        employerId: employerId,
+        role: UserRole.employee,
+        employerId: null,
         employeeId: employeeId,
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),
@@ -187,47 +204,13 @@ class AuthNotifier extends Notifier<AuthState> {
 
   // Sign out
   Future<void> logout() async {
-    state = state.copyWith(isLoading: true);
     final user = state.userModel;
     if (user != null) {
       await ref.read(notificationRepositoryProvider).removeFcmToken(user.uid);
     }
-    await _authRepository.signOut();
+    // Clear auth state first so GoRouter unmounts dashboard StreamProviders before FirebaseAuth signs out
     state = AuthState(isInitialised: true);
-  }
-
-  // Seed default test accounts
-  Future<void> seedDevAccounts() async {
-    state = state.copyWith(isLoading: true);
-    try {
-      // 1. Employee
-      await _authRepository.seedMockUser(
-        'employee@focus360.com',
-        'password123',
-        'Alex Mercer',
-        UserRole.employee,
-      );
-
-      // 2. Employer
-      await _authRepository.seedMockUser(
-        'employer@focus360.com',
-        'password123',
-        'Sarah Connor',
-        UserRole.employer,
-      );
-
-      // 3. Admin
-      await _authRepository.seedMockUser(
-        'admin@focus360.com',
-        'password123',
-        'Tony Stark',
-        UserRole.admin,
-      );
-
-      state = state.copyWith(isLoading: false);
-    } catch (e) {
-      state = state.copyWith(isLoading: false, errorMessage: 'Seeding failed: $e');
-    }
+    await _authRepository.signOut();
   }
 
   // Update current user's password

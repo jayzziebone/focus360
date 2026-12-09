@@ -19,9 +19,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
-  final _companyController = TextEditingController();
 
-  UserRole _selectedRole = UserRole.employee;
+  final UserRole _selectedRole = UserRole.employee;
 
   @override
   void dispose() {
@@ -29,7 +28,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
-    _companyController.dispose();
     super.dispose();
   }
 
@@ -65,13 +63,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   Widget _buildRoleCard(UserRole role, String title, String description, IconData icon) {
     final isSelected = _selectedRole == role;
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _selectedRole = role;
-        });
-      },
-      child: AnimatedContainer(
+    return AnimatedContainer(
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeInOut,
         margin: const EdgeInsets.only(bottom: 12),
@@ -139,8 +131,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               ),
           ],
         ),
-      ),
-    );
+      );
   }
 
   @override
@@ -317,47 +308,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   ),
                   const SizedBox(height: 12),
 
-                  // Role Cards
+                  // Role Cards (self-registration is restricted to Employee; Employers are onboarded by Admin)
                   _buildRoleCard(
                     UserRole.employee,
                     'Register as Employee',
                     'Log schedules, check-in with GPS validation, and view shift histories.',
                     Icons.badge_outlined,
                   ),
-                  _buildRoleCard(
-                    UserRole.employer,
-                    'Register as Employer',
-                    'Supervise rosters, review employee attendance, and approve punched hours.',
-                    Icons.business_outlined,
-                  ),
-
-                  // Dynamic fields based on role
-                  if (_selectedRole == UserRole.employer) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      'Company / Brand Name',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: AppColors.secondary,
-                            fontWeight: FontWeight.bold,
-                          ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextFormField(
-                      controller: _companyController,
-                      keyboardType: TextInputType.text,
-                      decoration: const InputDecoration(
-                        hintText: 'Focus360 Enterprise Ltd.',
-                        prefixIcon: Icon(Icons.corporate_fare, color: AppColors.secondary),
-                      ),
-                      validator: (value) {
-                        if (_selectedRole == UserRole.employer &&
-                            (value == null || value.trim().isEmpty)) {
-                          return 'Please enter your company name.';
-                        }
-                        return null;
-                      },
-                    ),
-                  ],
 
                   const SizedBox(height: 36),
 

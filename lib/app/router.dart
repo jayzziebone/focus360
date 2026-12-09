@@ -10,7 +10,6 @@ import '../features/auth/data/models/user_model.dart';
 
 // Import Dashboard Screens
 import '../features/employee/presentation/screens/employee_dashboard_screen.dart';
-import '../features/employer/presentation/screens/employer_dashboard_screen.dart';
 import '../features/admin/presentation/screens/admin_dashboard_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -46,10 +45,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const EmployeeDashboardScreen(),
       ),
       GoRoute(
-        path: '/employer',
-        builder: (context, state) => const EmployerDashboardScreen(),
-      ),
-      GoRoute(
         path: '/admin',
         builder: (context, state) => const AdminDashboardScreen(),
       ),
@@ -71,17 +66,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         return '/login';
       }
 
-      // Authenticated, redirect based on user role
+      // Authenticated, redirect based on user role (Admin and Employee only)
       if (isLoggingIn || isSplash) {
         final role = authState.userModel?.role;
         switch (role) {
           case UserRole.admin:
             return '/admin';
-          case UserRole.employer:
-            return '/employer';
           case UserRole.employee:
-          default:
             return '/employee';
+          case UserRole.employer:
+          default:
+            return '/login';
         }
       }
 

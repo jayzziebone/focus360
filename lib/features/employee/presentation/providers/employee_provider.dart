@@ -26,40 +26,22 @@ final employeeShiftsProvider = StreamProvider<List<ShiftModel>>((ref) {
 final employeeAttendanceHistoryProvider = StreamProvider<List<AttendanceRecordModel>>((ref) {
   final authState = ref.watch(authProvider);
   final employeeId = authState.userModel?.employeeId;
-  print('=== [DEBUG] employeeAttendanceHistoryProvider: employeeId=$employeeId ===');
   if (employeeId == null) return Stream.value([]);
 
   final repository = ref.watch(employeeRepositoryProvider);
-  return repository.getEmployeeAttendanceHistory(employeeId).map((list) {
-    print('=== [DEBUG] employeeAttendanceHistoryProvider received data: ${list.length} records ===');
-    for (var r in list) {
-      print('  - Attendance ID: ${r.id}, status: ${r.approvedStatus}, punchOutTime: ${r.punchOutTime}');
-    }
-    return list;
-  }).handleError((err) {
-    print('=== [DEBUG] employeeAttendanceHistoryProvider error: $err ===');
-  });
+  return repository.getEmployeeAttendanceHistory(employeeId);
 });
 
 // Reactive provider for the currently active/ongoing attendance record (punched in but not punched out)
 final activeAttendanceProvider = Provider<AttendanceRecordModel?>((ref) {
   final historyAsync = ref.watch(employeeAttendanceHistoryProvider);
-  print('=== [DEBUG] activeAttendanceProvider: historyAsync.state = ${historyAsync.runtimeType} (isLoading=${historyAsync.isLoading}, hasValue=${historyAsync.hasValue}) ===');
   return historyAsync.when(
     data: (records) {
       final active = records.where((r) => r.punchOutTime == null && r.approvedStatus != 'rejected').toList();
-      final result = active.isNotEmpty ? active.first : null;
-      print('=== [DEBUG] activeAttendanceProvider evaluated to: $result (punchInTime=${result?.punchInTime}) ===');
-      return result;
+      return active.isNotEmpty ? active.first : null;
     },
-    loading: () {
-      print('=== [DEBUG] activeAttendanceProvider: Loading... returning null ===');
-      return null;
-    },
-    error: (err, stack) {
-      print('=== [DEBUG] activeAttendanceProvider Error: $err ===');
-      return null;
-    },
+    loading: () => null,
+    error: (err, stack) => null,
   );
 });
 
@@ -68,16 +50,12 @@ final activeAttendanceProvider = Provider<AttendanceRecordModel?>((ref) {
 final hasPendingApprovalProvider = Provider<bool>((ref) {
   final historyAsync = ref.watch(employeeAttendanceHistoryProvider);
   final active = ref.watch(activeAttendanceProvider);
-  
+
   // If they are currently clocked in, they are in the PUNCH OUT state, so we don't block their checkout.
   if (active != null) return false;
-  
+
   return historyAsync.when(
-    data: (records) {
-      final hasPending = records.any((r) => r.approvedStatus == 'pending');
-      print('=== [DEBUG] hasPendingApprovalProvider: hasPending=$hasPending ===');
-      return hasPending;
-    },
+    data: (records) => records.any((r) => r.approvedStatus == 'pending'),
     loading: () => false,
     error: (err, stack) => false,
   );
@@ -104,14 +82,10 @@ final isShiftCompletedOrPendingProvider = Provider<bool>((ref) {
 final employeeLocationsProvider = StreamProvider<List<LocationModel>>((ref) {
   final authState = ref.watch(authProvider);
   final employerId = authState.userModel?.employerId;
-  print('=== [DEBUG] employeeLocationsProvider: employerId=$employerId ===');
   if (employerId == null) return Stream.value([]);
 
   final repository = ref.watch(employeeRepositoryProvider);
-  return repository.getEmployerLocations(employerId).map((list) {
-    print('=== [DEBUG] employeeLocationsProvider received data: ${list.length} locations ===');
-    return list;
-  });
+  return repository.getEmployerLocations(employerId);
 });
 
 // Stream of this employee's assigned employer user details
@@ -178,24 +152,22 @@ class PunchState {
 // Riverpod Notifier to handle real-time GPS operations and punch clock actions
 class PunchNotifier extends Notifier<PunchState> {
   EmployeeRepository get _repository => ref.read(employeeRepositoryProvider);
+  DateTime? _lastGpsCheck;
 
   @override
   PunchState build() {
     // Watch active user to load initial active attendance
     final authState = ref.watch(authProvider);
     final employeeId = authState.userModel?.employeeId;
-    print('=== [DEBUG] PunchNotifier.build: employeeId=$employeeId ===');
 
     // Listen to shifts and locations synchronously to update todayShift/todayLocation
     ref.listen(employeeShiftsProvider, (previous, next) {
-      print('=== [DEBUG] PunchNotifier: employeeShiftsProvider updated ===');
       next.whenData((shifts) {
         _updateTodayShiftAndLocation(shifts, ref.read(employeeLocationsProvider).value ?? []);
       });
     });
 
     ref.listen(employeeLocationsProvider, (previous, next) {
-      print('=== [DEBUG] PunchNotifier: employeeLocationsProvider updated ===');
       next.whenData((locations) {
         _updateTodayShiftAndLocation(ref.read(employeeShiftsProvider).value ?? [], locations);
       });
@@ -215,10 +187,6 @@ class PunchNotifier extends Notifier<PunchState> {
 
   void _updateTodayShiftAndLocation(List<ShiftModel> shifts, List<LocationModel> locations) {
     final now = DateTime.now();
-    print('=== [DEBUG] PunchNotifier._updateTodayShiftAndLocation ===');
-    print('  - Current local time: $now (isUtc: ${now.isUtc})');
-    print('  - Loaded shifts count: ${shifts.length}');
-    print('  - Loaded locations count: ${locations.length}');
 
     final todayShifts = shifts.where((s) {
       final localStart = s.startTime.toLocal();
@@ -226,13 +194,7 @@ class PunchNotifier extends Notifier<PunchState> {
       final isToday = localStart.year == localNow.year &&
           localStart.month == localNow.month &&
           localStart.day == localNow.day;
-      
-      print('    * Shift ID: ${s.id}');
-      print('      - DB StartTime: ${s.startTime} (isUtc: ${s.startTime.isUtc})');
-      print('      - Local StartTime: $localStart');
-      print('      - Status: ${s.status}');
-      print('      - IsToday match: $isToday');
-      
+
       return isToday && (s.status == 'scheduled' || s.status == 'in_progress' || s.status == 'completed');
     }).toList();
 
@@ -241,17 +203,12 @@ class PunchNotifier extends Notifier<PunchState> {
 
     if (todayShifts.isNotEmpty) {
       todayShift = todayShifts.first;
-      print('  - Matched today shift ID: ${todayShift.id}, locationId: ${todayShift.locationId}');
       final matched = locations.where((l) => l.id == todayShift!.locationId).toList();
       if (matched.isNotEmpty) {
         todayLocation = matched.first;
-        print('  - Matched today location: ${todayLocation.name} (id: ${todayLocation.id})');
       } else {
-        print('  - WARNING: Location ID ${todayShift.locationId} not found in loaded locations! Fetching asynchronously...');
         _fetchLocationAndSetState(todayShift.locationId);
       }
-    } else {
-      print('  - No matching shift found for today.');
     }
 
     state = state.copyWith(
@@ -271,7 +228,6 @@ class PunchNotifier extends Notifier<PunchState> {
     try {
       final location = await _repository.getLocationById(locationId);
       if (location != null) {
-        print('=== [DEBUG] PunchNotifier: Successfully fetched location "${location.name}" (id: ${location.id}) asynchronously ===');
         // Ensure that the todayShift is still the same before setting todayLocation
         if (state.todayShift != null && state.todayShift!.locationId == locationId) {
           state = state.copyWith(
@@ -279,16 +235,19 @@ class PunchNotifier extends Notifier<PunchState> {
           );
           checkGpsLocation();
         }
-      } else {
-        print('=== [DEBUG] PunchNotifier: Asynchronous fetch returned null for location ID $locationId ===');
       }
-    } catch (e) {
-      print('=== [DEBUG] PunchNotifier: Error fetching location asynchronously: $e ===');
-    }
+    } catch (_) {}
   }
 
-  // Trigger real geolocation check
-  Future<void> checkGpsLocation() async {
+  // Trigger real geolocation check (throttled & deduplicated unless force=true)
+  Future<void> checkGpsLocation({bool force = false}) async {
+    if (state.isCheckingGps) return;
+    if (!force &&
+        _lastGpsCheck != null &&
+        DateTime.now().difference(_lastGpsCheck!) < const Duration(seconds: 10)) {
+      return;
+    }
+
     state = state.copyWith(isCheckingGps: true, errorMessage: null);
 
     try {
@@ -345,6 +304,7 @@ class PunchNotifier extends Notifier<PunchState> {
 
       final bool isWithin = distance <= targetLocation.radiusMeters;
 
+      _lastGpsCheck = DateTime.now();
       state = state.copyWith(
         currentLatitude: position.latitude,
         currentLongitude: position.longitude,
@@ -380,7 +340,7 @@ class PunchNotifier extends Notifier<PunchState> {
 
     try {
       // Re-verify GPS directly during clock in action
-      await checkGpsLocation();
+      await checkGpsLocation(force: true);
 
       final record = AttendanceRecordModel(
         id: '', // Firestore auto ID
@@ -420,7 +380,7 @@ class PunchNotifier extends Notifier<PunchState> {
 
     try {
       // Re-verify GPS coordinates
-      await checkGpsLocation();
+      await checkGpsLocation(force: true);
 
       await _repository.punchOut(
         recordId: active.id,

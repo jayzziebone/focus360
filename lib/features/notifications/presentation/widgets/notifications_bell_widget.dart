@@ -29,6 +29,7 @@ class NotificationsBellWidget extends ConsumerWidget {
 
           if (newItems.isNotEmpty) {
             for (final item in newItems) {
+              final navigator = Navigator.of(context);
               // 1. Show Foreground Banner (SnackBar)
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
@@ -63,7 +64,7 @@ class NotificationsBellWidget extends ConsumerWidget {
                     label: 'VIEW',
                     textColor: Colors.amber,
                     onPressed: () {
-                      _navigateToNotifications(context);
+                      _navigateToNotifications(navigator);
                     },
                   ),
                 ),
@@ -76,9 +77,10 @@ class NotificationsBellWidget extends ConsumerWidget {
                 print('=== [DEBUG] New shift notification received. Invalidating providers... ===');
                 ref.invalidate(employeeShiftsProvider);
                 ref.invalidate(employeeLocationsProvider);
-                // Trigger a GPS refresh to re-evaluate geofencing for the new shift details
+                // Trigger a GPS refresh to re-evaluate geofencing for the new shift details safely
+                final punchNotifier = ref.read(punchProvider.notifier);
                 Future.delayed(const Duration(milliseconds: 500), () {
-                  ref.read(punchProvider.notifier).checkGpsLocation();
+                  punchNotifier.checkGpsLocation();
                 });
               }
             }
@@ -102,7 +104,7 @@ class NotificationsBellWidget extends ConsumerWidget {
                 color: unreadCount > 0 ? Colors.amber : AppColors.secondary,
                 size: 28,
               ),
-              onPressed: () => _navigateToNotifications(context),
+              onPressed: () => _navigateToNotifications(Navigator.of(context)),
             ),
             if (unreadCount > 0)
               Positioned(
@@ -137,8 +139,9 @@ class NotificationsBellWidget extends ConsumerWidget {
     );
   }
 
-  void _navigateToNotifications(BuildContext context) {
-    Navigator.of(context).push(
+  void _navigateToNotifications(NavigatorState navigator) {
+    if (!navigator.mounted) return;
+    navigator.push(
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) => NotificationsScreen(userId: userId),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {

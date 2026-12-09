@@ -54,37 +54,93 @@ class _EmployeeDashboardScreenState extends ConsumerState<EmployeeDashboardScree
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
+        bottom: false,
         child: pages[_currentIndex],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: (index) {
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+          child: Container(
+            height: 64,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(32),
+              border: Border.all(color: const Color(0x14191C1E)),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.secondary.withValues(alpha: 0.10),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _buildFloatingNavItem(
+                  index: 0,
+                  icon: Icons.home_outlined,
+                  selectedIcon: Icons.home,
+                  tooltip: 'Home',
+                ),
+                _buildFloatingNavItem(
+                  index: 1,
+                  icon: Icons.calendar_today_outlined,
+                  selectedIcon: Icons.calendar_today,
+                  tooltip: 'Schedule',
+                ),
+                _buildFloatingNavItem(
+                  index: 2,
+                  icon: Icons.timer_outlined,
+                  selectedIcon: Icons.timer,
+                  tooltip: 'Punch',
+                ),
+                _buildFloatingNavItem(
+                  index: 3,
+                  icon: Icons.person_outline,
+                  selectedIcon: Icons.person,
+                  tooltip: 'Profile',
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFloatingNavItem({
+    required int index,
+    required IconData icon,
+    required IconData selectedIcon,
+    required String tooltip,
+  }) {
+    final isSelected = _currentIndex == index;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: () {
           setState(() {
             _currentIndex = index;
           });
         },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined, color: AppColors.secondary),
-            selectedIcon: Icon(Icons.home, color: AppColors.primary),
-            label: 'Home',
+        borderRadius: BorderRadius.circular(24),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeInOut,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.primary.withValues(alpha: 0.12) : Colors.transparent,
+            borderRadius: BorderRadius.circular(24),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.calendar_today_outlined, color: AppColors.secondary),
-            selectedIcon: Icon(Icons.calendar_today, color: AppColors.primary),
-            label: 'Schedule',
+          child: Icon(
+            isSelected ? selectedIcon : icon,
+            color: isSelected ? AppColors.primary : AppColors.secondary,
+            size: 24,
           ),
-          NavigationDestination(
-            icon: Icon(Icons.timer_outlined, color: AppColors.secondary),
-            selectedIcon: Icon(Icons.timer, color: AppColors.primary),
-            label: 'Punch',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline, color: AppColors.secondary),
-            selectedIcon: Icon(Icons.person, color: AppColors.primary),
-            label: 'Profile',
-          ),
-        ],
+        ),
       ),
     );
   }
