@@ -66,9 +66,44 @@ jobs:
           PROVISIONING_PROFILE_PATH=$RUNNER_TEMP/profile.mobileprovision
           echo "$BUILD_PROVISION_PROFILE_BASE64" | base64 --decode > $PROVISIONING_PROFILE_PATH
           mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          PROFILE_UUID=$(security cms -D -i "$PROVISIONING_PROFILE_PATH" | grep -A1 '<key>UUID</key>' | grep '<string>' | sed -E 's/.*<string>(.*)<\/string>.*/\1/' | tr -d '[:space:]')
-          echo "Installing Provisioning Profile UUID: $PROFILE_UUID"
+
+          security cms -D -i "$PROVISIONING_PROFILE_PATH" > $RUNNER_TEMP/profile.plist
+          PROFILE_INFO=$(python3 -c "
+          import plistlib
+          with open('$RUNNER_TEMP/profile.plist', 'rb') as f:
+              p = plistlib.load(f)
+          print(p['UUID'])
+          print(p['Name'])
+          ")
+          PROFILE_UUID=$(echo "$PROFILE_INFO" | sed -n '1p')
+          PROFILE_NAME=$(echo "$PROFILE_INFO" | sed -n '2p')
+          echo "Installing Provisioning Profile: $PROFILE_NAME ($PROFILE_UUID)"
           cp "$PROVISIONING_PROFILE_PATH" ~/Library/MobileDevice/Provisioning\ Profiles/"${PROFILE_UUID}.mobileprovision"
+
+          # Configure manual App Store Distribution signing on CI runner without needing an Apple ID in Xcode
+          python3 -c "
+          import plistlib
+          export_opts = {
+              'method': 'app-store-connect',
+              'teamID': '8FPN4R7SN4',
+              'uploadSymbols': True,
+              'signingStyle': 'manual',
+              'signingCertificate': 'Apple Distribution',
+              'provisioningProfiles': {
+                  'com.focus360.app': '''$PROFILE_NAME'''
+              }
+          }
+          with open('ios/ExportOptions.plist', 'wb') as f:
+              plistlib.dump(export_opts, f)
+
+          pbx_path = 'ios/Runner.xcodeproj/project.pbxproj'
+          with open(pbx_path, 'r') as f:
+              pbx = f.read()
+          pbx = pbx.replace('CODE_SIGN_STYLE = Automatic;', 'CODE_SIGN_STYLE = Manual;\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = \"' + '''$PROFILE_NAME''' + '\";')
+          pbx = pbx.replace('\"CODE_SIGN_IDENTITY[sdk=iphoneos*]\" = \"iPhone Developer\";', '\"CODE_SIGN_IDENTITY[sdk=iphoneos*]\" = \"Apple Distribution\";')
+          with open(pbx_path, 'w') as f:
+              f.write(pbx)
+          "
 
       - name: 🛠️ Build iOS Archive (.ipa)
         run: |
