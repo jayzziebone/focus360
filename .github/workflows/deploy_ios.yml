@@ -99,7 +99,10 @@ jobs:
           pbx_path = 'ios/Runner.xcodeproj/project.pbxproj'
           with open(pbx_path, 'r') as f:
               pbx = f.read()
-          pbx = pbx.replace('CODE_SIGN_STYLE = Automatic;', 'CODE_SIGN_STYLE = Manual;\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = \"' + '''$PROFILE_NAME''' + '\";')
+          pbx = pbx.replace(
+              'PRODUCT_BUNDLE_IDENTIFIER = com.focus360.app;',
+              'PRODUCT_BUNDLE_IDENTIFIER = com.focus360.app;\n\t\t\t\tCODE_SIGN_STYLE = Manual;\n\t\t\t\tCODE_SIGN_IDENTITY = \"Apple Distribution\";\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = \"' + '''$PROFILE_NAME''' + '\";',
+          )
           pbx = pbx.replace('\"CODE_SIGN_IDENTITY[sdk=iphoneos*]\" = \"iPhone Developer\";', '\"CODE_SIGN_IDENTITY[sdk=iphoneos*]\" = \"Apple Distribution\";')
           with open(pbx_path, 'w') as f:
               f.write(pbx)
