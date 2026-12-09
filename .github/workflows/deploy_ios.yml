@@ -18,7 +18,7 @@ concurrency:
 jobs:
   deploy-ios:
     name: Build & Deploy iOS to TestFlight
-    runs-on: macos-26
+    runs-on: macos-15
 
     steps:
       - name: 📥 Checkout Repository
